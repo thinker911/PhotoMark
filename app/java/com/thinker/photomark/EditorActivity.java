@@ -53,6 +53,13 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
         Store.init(this);
+        // 记住上次用的粗细与颜色
+        android.content.SharedPreferences sp = getSharedPreferences("pm", MODE_PRIVATE);
+        stroke = sp.getFloat("stroke", stroke);
+        color = sp.getInt("color", color);
+        defLine = sp.getInt("def_line", defLine);
+        defText = sp.getInt("def_text", defText);
+        defBg = sp.getInt("def_bg", defBg);
         String id = getIntent().getStringExtra("id");
         for (Store.Photo p : Store.photos()) if (p.id.equals(id)) photo = p;
         if (photo == null) { finish(); return; }
@@ -184,7 +191,9 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             public void onStartTrackingTouch(SeekBar s) {
                 if (view.selected() != null) view.pushUndo();   // 拖一次只压一帧撤销
             }
-            public void onStopTrackingTouch(SeekBar s) { }
+            public void onStopTrackingTouch(SeekBar s) {
+                getSharedPreferences("pm", MODE_PRIVATE).edit().putFloat("stroke", stroke).apply();
+            }
         });
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(34), 1);
         slp.leftMargin = dp(4);
@@ -279,6 +288,25 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         dlg.show();
     }
 
+
+    /** which: 0=箭头边框 1=文字 2=背景；把颜色落到“看得见的那一个”文字标注上 */
+    private void applyTextColor(int which, int c) {
+        Anno t = view.selected() != null && view.selected().type == Anno.TEXT ? view.selected() : null;
+        if (t == null) t = view.activeAnno() != null && view.activeAnno().type == Anno.TEXT
+                ? view.activeAnno() : null;
+        if (t == null) {
+            java.util.List<Anno> list = view.annos();
+            for (int i = list.size() - 1; i >= 0; i--) {
+                if (list.get(i).type == Anno.TEXT) { t = list.get(i); break; }
+            }
+        }
+        if (t == null) return;
+        if (which == 0) t.lineColor = c;
+        else if (which == 1) t.textColor = c;
+        else t.bgColor = c;
+        view.invalidate();
+    }
+
     /** 颜色面板：色块显示，文字标注分箭头/边框、文字、背景三项，底部「确定」 */
     private void showColorPicker() {
         final Anno sel = view.selected();
@@ -298,30 +326,37 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                     tgt != null ? tgt.line() : defLine, c -> {
                         if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
                         defLine = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_line", c).apply();
                         view.textLine = c;
                         if (tgt != null) { tgt.lineColor = c; view.invalidate(); }
-                        else PmToast.show(this, "已设为新标注默认色");
+                        applyTextColor(0, c);
+                        if (tgt == null) PmToast.show(this, "已设为新标注默认色");
                     });
             addColorRow(card, "文字",
                     tgt != null ? tgt.textCol() : defText, c -> {
                         if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
                         defText = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_text", c).apply();
                         view.textColor = c;
                         if (tgt != null) { tgt.textColor = c; view.invalidate(); }
-                        else PmToast.show(this, "已设为新标注默认色");
+                        applyTextColor(1, c);
+                        if (tgt == null) PmToast.show(this, "已设为新标注默认色");
                     });
             addColorRow(card, "背景",
                     tgt != null ? tgt.bg() : defBg, c -> {
                         if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
                         defBg = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_bg", c).apply();
                         view.textBg = c;
                         colorDot.setBackground(dot(c));
                         if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
-                        else PmToast.show(this, "已设为新标注默认色");
+                        applyTextColor(2, c);
+                        if (tgt == null) PmToast.show(this, "已设为新标注默认色");
                     });
         } else {
             addColorRow(card, "", sel != null && sel.type != Anno.TEXT ? sel.color : color, c -> {
                 color = c;
+                getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("color", c).apply();
                 view.color = color;
                 colorDot.setBackground(dot(color));
                 if (sel != null && sel.type != Anno.TEXT) {
@@ -450,6 +485,18 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             try (java.io.FileOutputStream fo = new java.io.FileOutputStream(new File(dir, photo.id + ".jpg"))) {
                 out.compress(Bitmap.CompressFormat.JPEG, tier[0], fo);
             }
+            // 首页缩略图也换成编辑后的样子
+            try {
+                float ts = 480f / Math.max(out.getWidth(), out.getHeight());
+                Bitmap th = Bitmap.createScaledBitmap(out,
+                        Math.max(1, Math.round(out.getWidth() * ts)),
+                        Math.max(1, Math.round(out.getHeight() * ts)), true);
+                try (java.io.FileOutputStream tf = new java.io.FileOutputStream(Store.thumbFile(photo.id))) {
+                    th.compress(Bitmap.CompressFormat.JPEG, 86, tf);
+                }
+                if (th != out) th.recycle();
+                Store.markThumbDirty(photo.id);
+            } catch (Exception ignored) { }
             Export.save(this, out, "PM_" + photo.id + "_out.jpg", tier[0]);
             PmToast.show(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_LONG);
             finish();

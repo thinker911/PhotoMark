@@ -40,8 +40,7 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
-    private final int REQ_CAMERA = 101, REQ_PICK = 102, REQ_MEDIA_PERM = 103, REQ_CONFIRM = 104;
-    private Store.Photo pendingConfirm;
+    private final int REQ_CAMERA = 101, REQ_PICK = 102, REQ_MEDIA_PERM = 103, REQ_GALLERY = 105, REQ_SHOT = 106, REQ_STILL = 107, REQ_DEL = 108;
     private File pendingFile;
     private android.net.Uri pendingMediaUri;
     private String filter = "";          // 空=全部，__none=未分组，否则=分组 id
@@ -83,6 +82,7 @@ public class MainActivity extends Activity {
         super.onResume();
         reload();
         verifyFilesOnce();
+        flushPendingDelete();
         grabShotIfAny();
         ui.postDelayed(() -> AutoBackup.checkOnOpen(this, this::reload), 1200);
         recoverCaptureIfAny();
@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setPadding(pad, dp(6), pad, dp(10));
-        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "调用系统相机", this::takePhoto),
+        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "系统相机拍摄，返回后自动进编辑", this::takePhoto),
                 new LinearLayout.LayoutParams(0, dp(88), 1));
         View sp = new View(this);
         cards.addView(sp, new LinearLayout.LayoutParams(dp(12), 1));
@@ -423,26 +423,103 @@ public class MainActivity extends Activity {
     }
 
     private long pendingShootAt = 0;
+    private android.net.Uri deleteFromGalleryLater = null;
+    private boolean deleteOriginalWanted = false;   // 仅拍照链路为 true
     private boolean askedMediaPerm = false;
 
-    /** 拍照：调系统相机，回来后从相册里取刚拍的那张（系统相机不回结果，只能这样拿原图） */
+    private static final String OPEN_CAMERA_PKG = "net.sourceforge.opencamera";
+    private File shotOut;      // 让相机写入的文件
+
+    /**
+     * 拍照三级回退：
+     * 1) Open Camera：它真的支持 EXTRA_OUTPUT，点 ✓ 自动写进我们给的文件；
+     * 2) 系统相机：带 ✓，但可能不给原图，回来后从相册找；
+     * 3) App 内取景：前两者都拿不到图时兜底。
+     */
+    /** 拍照：直接拉起系统相机，拍完返回后从相册取刚拍的那张（这台机器上唯一可靠的链路） */
     private void takePhoto() {
-        String perm = android.os.Build.VERSION.SDK_INT >= 33
-                ? "android.permission.READ_MEDIA_IMAGES"
-                : android.Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
-            askedMediaPerm = true;
-            requestPermissions(new String[]{perm}, REQ_MEDIA_PERM);
-            return;
-        }
+        deleteOriginalWanted = true;
+        lastMediaId = maxImageId();
         pendingShootAt = System.currentTimeMillis();
         getSharedPreferences("pm", MODE_PRIVATE).edit()
                 .putLong("pending_shoot_at", pendingShootAt).apply();
+        // 不开新任务栈：相机压在我们上面，按一次返回就回到 App
+        Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
         try {
-            startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+            startActivityForResult(i, REQ_STILL);
         } catch (Exception e) {
-            clearPendingShot();
-            PmToast.show(this, "打不开系统相机，改用相册导入");
+            gettingShotDone();
+            PmToast.show(this, "没有可用的相机应用，请从相册选图");
+            pickPhoto();
+        }
+    }
+
+    private boolean installed(String pkg) {
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void onShotBack(int res, Intent data) {
+        long size = (shotOut != null && shotOut.exists()) ? shotOut.length() : -1;
+        if (size > 0) {
+            importShot(shotOut);
+            return;
+        }
+        String info = "返回码 " + res
+                + "\n输出文件：" + (shotOut == null ? "未设置" : shotOut.getAbsolutePath())
+                + "\n文件字节：" + size
+                + "\ndata：" + (data == null ? "null" : (data.getExtras() == null ? "无 extras" : "有 extras"))
+                + "\n是否装了 Open Camera：" + installed(OPEN_CAMERA_PKG);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("相机没有交回照片")
+                .setMessage(info)
+                .setPositiveButton("从相册找", (d, w) -> {
+                    pendingShootAt = System.currentTimeMillis();
+                    grabShotIfAny();
+                })
+                .setNegativeButton("App 内相机", (d, w) -> startActivityForResult(
+                        new Intent(MainActivity.this, CameraActivity.class), REQ_CAMERA))
+                .show();
+    }
+
+    private void importShot(final File f) {
+        new Thread(() -> {
+            Store.Photo p = null;
+            String err = null;
+            try {
+                p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
+                f.delete();
+                Store.loadThumb(p, 480);
+                int[] sz = Store.shownSize(p.file());
+                if (sz[0] > 0) {
+                    getSharedPreferences("pm", MODE_PRIVATE).edit()
+                            .putFloat("photo_aspect", (float) sz[1] / (float) sz[0]).apply();
+                }
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            final Store.Photo fp = p;
+            final String fe = err;
+            runOnUiThread(() -> {
+                if (fp == null) { PmToast.show(this, "导入失败：" + fe); return; }
+                openEditor(fp);
+                reload();
+            });
+        }).start();
+    }
+
+    /** 相册兜底：直接打开系统相册（按时间倒序），点一张即可 */
+    private void openGalleryRecent() {
+        try {
+            Intent i = new Intent(Intent.ACTION_PICK,
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            i.setType("image/*");
+            startActivityForResult(i, REQ_GALLERY);
+        } catch (Exception e) {
             pickPhoto();
         }
     }
@@ -465,6 +542,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean grabbing = false;
+    private long lastMediaId = -1;
 
     private void clearPendingShot() {
         pendingShootAt = 0;
@@ -480,7 +558,7 @@ public class MainActivity extends Activity {
     private void tryGrabShot(final long since, final int attempt) {
         ui.postDelayed(() -> new Thread(() -> {
             android.net.Uri found = findNewestImage(since);
-            if (found == null && attempt < 5) {   // 相册写入有延迟，最多等约 4 秒
+            if (found == null && attempt < 7) {   // 相册写入有延迟，最多等约 6 秒
                 tryGrabShot(since, attempt + 1);
                 return;
             }
@@ -488,28 +566,62 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (u == null) {
                     gettingShotDone();
-                    PmToast.show(MainActivity.this, "没检测到新照片，请从相册选一张");
-                    pickPhoto();   // 兜底：直接开相册选，避免卡住
+                    PmToast.show(MainActivity.this, "没检测到新照片，请从相册点选刚拍的那张");
+                    openGalleryRecent();   // 兜底：直接开系统相册
                     return;
                 }
+                deleteOriginalWanted = true;          // 来自相机：允许删这张原图
                 importFromUri(u);
             });
         }).start(), 600L + attempt * 700L);
     }
 
-    private android.net.Uri findNewestImage(long sinceMs) {
+    private long maxImageId() {
         try {
             android.net.Uri base = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            android.database.Cursor cur = getContentResolver().query(base,
+                    new String[]{android.provider.MediaStore.Images.Media._ID}, null, null,
+                    android.provider.MediaStore.Images.Media._ID + " DESC");
+            if (cur == null) return -1;
+            try {
+                return cur.moveToFirst() ? cur.getLong(0) : -1;
+            } finally { cur.close(); }
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 找新照片：优先按 _ID 增量（比时间戳可靠），拿不到再按时间窗口 */
+    private android.net.Uri findNewestImage(long sinceMs) {
+        android.net.Uri base = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        // 1) _ID 大于打开相机前的那张，一定是新拍的
+        if (lastMediaId >= 0) {
+            try {
+                android.database.Cursor cur = getContentResolver().query(base,
+                        new String[]{android.provider.MediaStore.Images.Media._ID},
+                        android.provider.MediaStore.Images.Media._ID + ">?",
+                        new String[]{String.valueOf(lastMediaId)},
+                        android.provider.MediaStore.Images.Media._ID + " DESC");
+                if (cur != null) {
+                    try {
+                        if (cur.moveToFirst()) {
+                            return android.content.ContentUris.withAppendedId(base, cur.getLong(0));
+                        }
+                    } finally { cur.close(); }
+                }
+            } catch (Exception ignored) { }
+        }
+        // 2) 退回按添加时间
+        try {
             String[] proj = {android.provider.MediaStore.Images.Media._ID};
             String sel = android.provider.MediaStore.Images.Media.DATE_ADDED + ">=?";
-            String[] args = {String.valueOf(sinceMs / 1000L - 60)};
+            String[] args = {String.valueOf(sinceMs / 1000L - 10)};
             android.database.Cursor cur = getContentResolver().query(base, proj, sel, args,
                     android.provider.MediaStore.Images.Media.DATE_ADDED + " DESC");
             if (cur == null) return null;
             try {
                 if (!cur.moveToFirst()) return null;
-                long id = cur.getLong(0);
-                return android.content.ContentUris.withAppendedId(base, id);
+                return android.content.ContentUris.withAppendedId(base, cur.getLong(0));
             } finally { cur.close(); }
         } catch (Exception e) {
             return null;
@@ -518,6 +630,7 @@ public class MainActivity extends Activity {
 
     /** 把相册里的图导入成 App 内照片并直接进编辑页 */
     private void importFromUri(final android.net.Uri u) {
+        final boolean fromShot = deleteOriginalWanted;
         new Thread(() -> {
             String err = null;
             Store.Photo p = null;
@@ -534,6 +647,8 @@ public class MainActivity extends Activity {
                 p = Store.addPhoto(tmp, filter.startsWith("__") ? "" : filter);
                 tmp.delete();
                 Store.loadThumb(p, 480);   // 顺手生成缩略图缓存，首页立即能显示
+                // 只有拍照进来的才登记删除；相册导入的永远不动原片
+                if (fromShot) deleteFromGalleryLater = u;
             } catch (Exception e) {
                 err = e.getMessage();
             }
@@ -542,13 +657,106 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 gettingShotDone();
                 if (fp == null) { PmToast.show(this, "导入失败：" + fe); return; }
-                pendingConfirm = fp;
-                Intent c = new Intent(this, ConfirmActivity.class);
-                c.putExtra(ConfirmActivity.EXTRA_PATH, fp.file().getAbsolutePath());
-                startActivityForResult(c, REQ_CONFIRM);
+                requestDeleteOriginal();
+                openEditor(fp);
                 reload();
             });
         }).start();
+    }
+
+    /** 删相册原图：有“所有文件访问”权限时静默删，没有就引导开一次，之后不再弹系统框 */
+    private void requestDeleteOriginal() {
+        final android.net.Uri u = deleteFromGalleryLater;
+        deleteFromGalleryLater = null;
+        if (u == null) return;
+        // 只删“刚刚这一次拍的那张”：时间对不上就不动，绝不误删
+        if (!shotIsRecent(u, 10 * 60 * 1000L)) return;
+        try {
+            if (silentDelete(u)) return;
+        } catch (Exception ignored) { }
+        // 静默删失败：把这张记下来，等权限给了再删
+        rememberPendingDelete(u);
+        if (android.os.Build.VERSION.SDK_INT >= 30 && !hasAllFiles()) {
+            if (!getSharedPreferences("pm", MODE_PRIVATE).getBoolean("asked_all_files", false)) {
+                getSharedPreferences("pm", MODE_PRIVATE).edit().putBoolean("asked_all_files", true).apply();
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("给一次「所有文件访问」权限")
+                        .setMessage("给过一次之后，拍完导入的原图会自动从相册删掉，不再每次弹“允许删除照片吗”。\n\n系统设置里找到 PhotoMark → 允许管理所有文件。")
+                        .setPositiveButton("去开启", (d, w) -> {
+                            try {
+                                startActivity(new android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                        android.net.Uri.parse("package:" + getPackageName())));
+                            } catch (Exception ignored) { }
+                        })
+                        .setNegativeButton("以后再说", null)
+                        .show();
+            }
+        }
+    }
+
+    /** 这张图的入库时间是否就在这次拍摄窗口内 */
+    private boolean shotIsRecent(android.net.Uri u, long windowMs) {
+        try {
+            String[] proj = {android.provider.MediaStore.Images.Media.DATE_ADDED};
+            android.database.Cursor c = getContentResolver().query(u, proj, null, null, null);
+            if (c == null) return false;
+            try {
+                if (!c.moveToFirst()) return false;
+                long added = c.getLong(0) * 1000L;
+                long ref = pendingShootAt > 0 ? pendingShootAt : System.currentTimeMillis();
+                return Math.abs(added - ref) <= windowMs;
+            } finally {
+                c.close();
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean hasAllFiles() {
+        try {
+            return android.os.Build.VERSION.SDK_INT < 30
+                    || android.os.Environment.isExternalStorageManager();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean silentDelete(android.net.Uri u) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30 && hasAllFiles()) {
+                return getContentResolver().delete(u, null, null) > 0;
+            }
+            return getContentResolver().delete(u, null, null) > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void rememberPendingDelete(android.net.Uri u) {
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("pm", MODE_PRIVATE);
+            String cur = sp.getString("pending_del", "");
+            if (cur.contains(u.toString())) return;
+            sp.edit().putString("pending_del", cur.isEmpty() ? u.toString() : cur + "|" + u.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** 回到前台时，把之前没删成的原图补删一次 */
+    private void flushPendingDelete() {
+        if (!hasAllFiles()) return;
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("pm", MODE_PRIVATE);
+            String cur = sp.getString("pending_del", "");
+            if (cur == null || cur.isEmpty()) return;
+            StringBuilder left = new StringBuilder();
+            for (String one : cur.split("\\|")) {
+                if (one.isEmpty()) continue;
+                if (!silentDelete(android.net.Uri.parse(one))) left.append(one).append('|');
+            }
+            sp.edit().putString("pending_del", left.toString()).apply();
+        } catch (Exception ignored) { }
     }
 
     /** 相机输出文件：优先外部私有目录，兼容性更好 */
@@ -610,6 +818,7 @@ public class MainActivity extends Activity {
     }
 
     private void pickPhoto() {
+        deleteOriginalWanted = false;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("image/*");
@@ -633,7 +842,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SHOT) {
+            onShotBack(res, data);
+            return;
+        }
+        if (req == REQ_STILL) {
+            grabShotIfAny();
+            return;
+        }
         if (req == REQ_CAMERA) {
+            // 这台机器的相机不管拍没拍都回 RESULT_CANCELED，不能看返回码，直接去相册找
+            grabShotIfAny();
             String path = data == null ? null : data.getStringExtra("path");
             if (path != null) {
                 File cf = new File(path);
@@ -651,17 +870,9 @@ public class MainActivity extends Activity {
             }
             reload();
             return;
-        } else if (req == REQ_CONFIRM) {
-            final Store.Photo pc = pendingConfirm;
-            pendingConfirm = null;
-            if (pc == null) return;
-            if (res == RESULT_OK) {
-                openEditor(pc);
-            } else {
-                Store.deletePhoto(pc);
-                reload();
-                takePhoto();     // 重拍：直接再开一次相机
-            }
+        } else if (req == REQ_GALLERY && res == RESULT_OK && data != null && data.getData() != null) {
+            deleteOriginalWanted = false;               // 相册导入：不动原片
+            importFromUri(data.getData());
         } else if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) {
             try {
                 File tmp = new File(getCacheDir(), "imp.jpg");
@@ -737,6 +948,7 @@ public class MainActivity extends Activity {
 
     // ---------- 列表 ----------
     private void reload() {
+        for (String id : Store.takeDirtyThumbs()) thumbs.remove(id);
         List<Store.Photo> all = Store.photos();
         current = new ArrayList<>();
         for (Store.Photo p : all) {
@@ -963,6 +1175,14 @@ public class MainActivity extends Activity {
     }
 
     /** 缩略图后台解码，避免切换分组时主线程读盘造成卡顿 */
+    /** 竖图铺满整格（轻微裁边），横图等比完整显示（上下留黑） */
+    private void fitMode(ImageView iv, Bitmap b) {
+        if (b == null) return;
+        iv.setScaleType(b.getHeight() >= b.getWidth()
+                ? ImageView.ScaleType.CENTER_CROP
+                : ImageView.ScaleType.FIT_CENTER);
+    }
+
     private void loadThumb(final ImageView iv, final Store.Photo p) {
         if (thumbLoading.contains(p.id)) return;
         thumbLoading.add(p.id);
@@ -976,7 +1196,7 @@ public class MainActivity extends Activity {
             thumbLoading.remove(p.id);
             if (fb == null) return;
             ui.post(() -> {
-                if (p.id.equals(iv.getTag())) iv.setImageBitmap(fb);
+                if (p.id.equals(iv.getTag())) { fitMode(iv, fb); iv.setImageBitmap(fb); }
             });
         });
     }
@@ -1145,17 +1365,19 @@ public class MainActivity extends Activity {
         public View getView(int i, View cv, ViewGroup parent) {
             FrameLayout f = new FrameLayout(MainActivity.this);
             int side = (getResources().getDisplayMetrics().widthPixels - dp(16) * 2 - dp(8)) / 3;
-            f.setLayoutParams(new GridView.LayoutParams(side, side));
+            int hSide = Math.round(side * 4f / 3f);          // 3:4 竖版格子
+            f.setLayoutParams(new GridView.LayoutParams(side, hSide));
 
             ImageView iv = new ImageView(MainActivity.this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(round(0xFF161B22, dp(14), 0, 0));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setBackground(round(0xFF0C0F14, dp(14), 0, 0));
             iv.setClipToOutline(true);
-            iv.setLayoutParams(new FrameLayout.LayoutParams(side, side));
+            iv.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
             final Store.Photo p = current.get(i);
             iv.setTag(p.id);
             Bitmap cached = thumbs.get(p.id);
             if (cached != null) {
+                fitMode(iv, cached);
                 iv.setImageBitmap(cached);
             } else {
                 iv.setImageBitmap(null);
@@ -1166,7 +1388,7 @@ public class MainActivity extends Activity {
             if (selected.contains(p.id)) {
                 View ov = new View(MainActivity.this);
                 ov.setBackground(round(0x6638C6F4, dp(14), dp(2), 0xFF38C6F4));
-                ov.setLayoutParams(new FrameLayout.LayoutParams(side, side));
+                ov.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
                 f.addView(ov);
                 TextView ck = new TextView(MainActivity.this);
                 ck.setText("✓");

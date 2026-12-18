@@ -27,10 +27,11 @@ public class Anno {
     public List<PointF> path;          // 画笔轨迹
     public float tipX = -1, tipY = -1;   // 文字标注箭头尖端（归一化，-1 表示未设置）
 
-    // 文字标注三色：-1 表示沿用旧版单色行为
-    public int lineColor = -1;   // 箭头 + 边框
-    public int textColor = -1;   // 文字
-    public int bgColor = 0;      // 框底色，0 表示旧版深色底
+    // 文字标注三色：0 表示未设置（沿用单色 color）。注意不透明颜色是负数，
+    // 不能用 -1 当哨兵，否则任何实色都会被判成“未设置”。
+    public int lineColor = 0;   // 箭头 + 边框
+    public int textColor = 0;   // 文字
+    public int bgColor = 0;     // 框底色，0 表示未设置
 
     /** 文字框字号（像素），随图片短边缩放 */
     public static float textSize(float w, float h) {
@@ -53,8 +54,8 @@ public class Anno {
         return new RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2);
     }
 
-    public int line() { return lineColor >= 0 ? lineColor : color; }
-    public int textCol() { return textColor >= 0 ? textColor : color; }
+    public int line() { return lineColor != 0 ? lineColor : color; }
+    public int textCol() { return textColor != 0 ? textColor : color; }
     public int bg() { return bgColor != 0 ? bgColor : 0xE60C0F14; }
 
     public JSONObject toJson() {
@@ -95,9 +96,9 @@ public class Anno {
         if (a.type == TEXT) {
             JSONArray c2 = o.optJSONArray("c2");
             if (c2 != null && c2.length() == 3) {
-                a.lineColor = c2.optInt(0);
-                a.textColor = c2.optInt(1);
-                a.bgColor = c2.optInt(2);
+                a.lineColor = c2.optInt(0, a.color);
+                a.textColor = c2.optInt(1, a.color);
+                a.bgColor = c2.optInt(2, 0xE60C0F14);
             } else {
                 // 旧工程：x1,y1~x2,y2 是框的两角，转成中心
                 a.lineColor = a.color;

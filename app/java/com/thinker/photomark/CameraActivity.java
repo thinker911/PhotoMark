@@ -5,6 +5,10 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.graphics.RectF;
@@ -48,6 +52,10 @@ import java.util.Locale;
 public class CameraActivity extends Activity {
 
     private TextureView tv;
+    private boolean fillMode = true;
+    private int rotDeg = 0;
+    private float shotAspect = 0f;
+    private float picAspectP = 0f;   // 照片本身的比例（竖屏时已换算成 宽/高），取景块按它定死   // 拍照瞬间取景窗口的宽高比，用于把照片裁成和预览完全一致   // true=铺满裁切，false=整幅(4:3)留边
     private FrameLayout rootF;
     private TextView flashBtn;
     private LinearLayout zoomRow;
@@ -79,7 +87,8 @@ public class CameraActivity extends Activity {
     private File outFile;
 
     private boolean flashOn = false;   // 闪光灯默认关闭
-    private int deviceDeg = 0;         // 手机相对自然竖屏的顺时针角度
+    private int deviceDeg = 0;
+    private View frame;        // 取景区域的细描边，让 4:3 那块看起来是“相框”而不是黑屏         // 手机相对自然竖屏的顺时针角度
     private OrientationEventListener orient;
     private ScaleGestureDetector pinch;
 
@@ -90,11 +99,18 @@ public class CameraActivity extends Activity {
         super.onCreate(b);
         FrameLayout root = new FrameLayout(this);
         rootF = root;
-        root.setBackgroundColor(0xFF000000);
+        root.setBackgroundColor(0xFF070A0D);
 
         tv = new TextureView(this);
         root.addView(tv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        frame = new View(this);
+        android.graphics.drawable.GradientDrawable fg = new android.graphics.drawable.GradientDrawable();
+        fg.setColor(0x00000000);
+        fg.setStroke(Math.max(1, dp(1)), 0x1AFFFFFF);
+        frame.setBackground(fg);
+        root.addView(frame, new FrameLayout.LayoutParams(dp(100), dp(100)));
 
         // 顶部：取消 / 闪光灯 / 切换
         LinearLayout top = new LinearLayout(this);
@@ -116,6 +132,20 @@ public class CameraActivity extends Activity {
             applyPreview();
         });
         top.addView(flashBtn);
+
+        final TextView fitBtn = pill("全屏", 0xFFF2F6F9, 0x66000000);
+        fitBtn.setText("旋转");
+        fitBtn.setOnClickListener(v -> {
+            rotDeg = (rotDeg + 90) % 360;
+            getSharedPreferences("pm", MODE_PRIVATE).edit()
+                    .putInt("cam_rot2", rotDeg).apply();
+            applyTransform();
+            PmToast.show(this, "预览旋转 " + rotDeg + "°");
+        });
+        LinearLayout.LayoutParams fitp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fitp.leftMargin = dp(8);
+        top.addView(fitBtn, fitp);
 
         TextView flip = pill("切换", 0xFFF2F6F9, 0x66000000);
         flip.setOnClickListener(v -> {
@@ -220,6 +250,7 @@ public class CameraActivity extends Activity {
             public void onSurfaceTextureUpdated(SurfaceTexture s) { }
         });
 
+        rotDeg = getSharedPreferences("pm", MODE_PRIVATE).getInt("cam_rot2", 0);
         orient = new OrientationEventListener(this) {
             public void onOrientationChanged(int o) {
                 if (o == ORIENTATION_UNKNOWN) return;
@@ -395,8 +426,14 @@ public class CameraActivity extends Activity {
             Size[] ps = map.getOutputSizes(SurfaceTexture.class);
             Size[] js = map.getOutputSizes(ImageFormat.JPEG);
 
-            previewSize = choosePreview(ps);
             picSize = choosePic(js);
+            previewSize = choosePreview(ps, picSize);
+            {
+                int pw = picSize.getWidth(), ph = picSize.getHeight();
+                boolean vPort = rootF == null || rootF.getHeight() >= rootF.getWidth();
+                float a = (float) Math.min(pw, ph) / (float) Math.max(pw, ph);
+                picAspectP = vPort ? a : 1f / a;
+            }
 
             tv.getSurfaceTexture().setDefaultBufferSize(previewSize.getWidth(),
                     previewSize.getHeight());
@@ -478,28 +515,31 @@ public class CameraActivity extends Activity {
         }
     }
 
-    /** 预览尺寸：与照片同为 4:3，方向跟窗口 —— 取景范围与拍出来的画面一致 */
-    private Size choosePreview(Size[] ps) {
+    /** 预览尺寸：取“和照片同一长宽比”的一档 —— 只有这样取景里才是照片的完整画面，上下不丢 */
+    private Size choosePreview(Size[] ps, Size pic) {
         int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
         int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
         boolean wantPortrait = vh >= vw;
+        double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
+                / (double) Math.max(pic.getWidth(), pic.getHeight());
+        double target = wantPortrait ? picAspect : 1.0 / picAspect;
         Size best = null;
-        long bestArea = -1;
+        double bestScore = Double.MAX_VALUE;
         for (Size s : ps) {
             boolean sPortrait = s.getHeight() >= s.getWidth();
             if (sPortrait != wantPortrait) continue;
             if (s.getWidth() > 1920 || s.getHeight() > 1920) continue;
+            if (Math.min(s.getWidth(), s.getHeight()) < 720) continue;
             double a = (double) s.getWidth() / (double) s.getHeight();
-            double target = wantPortrait ? 3.0 / 4.0 : 4.0 / 3.0;
-            if (Math.abs(Math.log(a / target)) > 0.12) continue;   // 只要接近 4:3 的档
-            long area = (long) s.getWidth() * s.getHeight();
-            if (area > bestArea) { bestArea = area; best = s; }
+            if (Math.abs(Math.log(a / target)) > 0.02) continue;   // 比例必须和照片一致
+            double score = -Math.log(Math.max(s.getWidth(), s.getHeight()));
+            if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best != null) return best;
-        for (Size s : ps) {          // 兜底：挑最大的同向档
+        long bestArea = -1;
+        for (Size s : ps) {
             boolean sPortrait = s.getHeight() >= s.getWidth();
             if (sPortrait != wantPortrait) continue;
-            if (s.getWidth() > 1920 || s.getHeight() > 1920) continue;
             long area = (long) s.getWidth() * s.getHeight();
             if (area > bestArea) { bestArea = area; best = s; }
         }
@@ -572,6 +612,22 @@ public class CameraActivity extends Activity {
      * 不用 setTransform 绕来绕去：把 TextureView 本身按「与预览缓冲同比例、铺满窗口」的尺寸居中摆放，
      * 默认绘制就是把 buffer 等比铺进这块区域，因此不拉伸、不留黑边，方向由 buffer 方向保证。
      */
+    /** 预览缓冲的方向和窗口方向不一致时才需要转 90°，再加上用户手动微调 */
+    private int effectiveRot() {
+        if (previewSize == null || rootF == null || rootF.getWidth() == 0) return rotDeg;
+        boolean bufPortrait = previewSize.getHeight() > previewSize.getWidth();
+        boolean viewPortrait = rootF.getHeight() >= rootF.getWidth();
+        int auto;
+        if (bufPortrait == viewPortrait) {
+            auto = 0;
+        } else if (viewPortrait) {
+            auto = 90;          // 横图进竖窗
+        } else {
+            auto = 270;         // 竖图进横窗（此机横持时真实需要 -90）
+        }
+        return (auto + rotDeg) % 360;
+    }
+
     private void applyTransform() {
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             runOnUiThread(this::applyTransform);
@@ -580,20 +636,27 @@ public class CameraActivity extends Activity {
         if (tv == null || previewSize == null || rootF == null) return;
         int vw = rootF.getWidth(), vh = rootF.getHeight();
         if (vw == 0 || vh == 0) return;
+
         float bw = previewSize.getWidth(), bh = previewSize.getHeight();
-        float k = Math.min(vw / bw, vh / bh);     // contain：整幅可见，与照片取景一致
-        int w = Math.round(bw * k), h = Math.round(bh * k);
-        ViewGroup.LayoutParams cur = tv.getLayoutParams();
-        if (!(cur instanceof FrameLayout.LayoutParams) || cur.width != w || cur.height != h) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
-            lp.gravity = Gravity.CENTER;
-            tv.setLayoutParams(lp);
-            tv.setTransform(null);
+        int rot = effectiveRot();
+        // 取景块按照片的显示比例摆好（竖屏就是 3:4 竖着），矩阵只负责镜像，不再缩放，
+        // 这样由布局决定比例，绝不会被拉长，也不会只剩一条
+        float dispAspect = picAspectP > 0.05f ? picAspectP : (bw / bh);
+        int tvW = vw, tvH = Math.round(vw / dispAspect);
+        if (tvH > vh) { tvH = vh; tvW = Math.round(vh * dispAspect); }
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(tvW, tvH);
+        flp.gravity = Gravity.CENTER;
+        tv.setLayoutParams(flp);
+        if (frame != null) {
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(tvW + dp(2), tvH + dp(2));
+            blp.gravity = Gravity.CENTER;
+            frame.setLayoutParams(blp);
         }
-        int dr = 0;
-        try { dr = getWindowManager().getDefaultDisplay().getRotation() * 90; } catch (Exception ignored) { }
-        tv.setRotation(dr == 270 ? 180f : 0f);    // 另一侧横握时画面会倒，转回来
-        tv.setScaleX(facing == CameraCharacteristics.LENS_FACING_FRONT ? -1f : 1f);
+        Matrix m = new Matrix();
+        if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+            m.postScale(-1f, 1f, tvW / 2f, tvH / 2f);
+        }
+        tv.setTransform(m);
     }
 
     private void shoot() {
@@ -619,6 +682,8 @@ public class CameraActivity extends Activity {
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
             b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
+            shotAspect = (rootF != null && rootF.getHeight() > 0)
+                    ? (float) rootF.getWidth() / (float) rootF.getHeight() : 0f;
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
             bg.postDelayed(() -> {
                 if (taking) {
@@ -646,6 +711,12 @@ public class CameraActivity extends Activity {
         } finally {
             if (img != null) img.close();
         }
+        final int rot = effectiveRot();
+        final float aspect = shotAspect;
+        // 一律按取景窗口的比例裁一次（顺便按 EXIF 转正），保证和取景完全一致
+        if (outFile != null && outFile.exists() && outFile.length() > 0) {
+            rotateFile(outFile, rot, aspect);
+        }
         final boolean ok = outFile != null && outFile.exists() && outFile.length() > 0;
         runOnUiThread(() -> {
             taking = false;
@@ -655,6 +726,67 @@ public class CameraActivity extends Activity {
             setResult(RESULT_OK, i);
             finish();
         });
+    }
+
+    private static int exifDeg(File f) {
+        try {
+            android.media.ExifInterface ex = new android.media.ExifInterface(f.getAbsolutePath());
+            int o = ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL);
+            if (o == android.media.ExifInterface.ORIENTATION_ROTATE_90) return 90;
+            if (o == android.media.ExifInterface.ORIENTATION_ROTATE_180) return 180;
+            if (o == android.media.ExifInterface.ORIENTATION_ROTATE_270) return 270;
+            if (o == android.media.ExifInterface.ORIENTATION_TRANSPOSE) return 90;
+            if (o == android.media.ExifInterface.ORIENTATION_TRANSVERSE) return 270;
+        } catch (Exception ignored) { }
+        return 0;
+    }
+
+    /** 先按 EXIF（没有就用预览角度）把像素转正，再按取景窗口比例居中裁一刀，最后清掉 EXIF */
+    private void rotateFile(File f, int fallbackDeg, float aspect) {
+        try {
+            int deg = exifDeg(f);
+            if (deg == 0) deg = fallbackDeg;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int s = 1;
+            while (Math.max(o.outWidth, o.outHeight) / s > 4096) s *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = s;
+            Bitmap src = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+            if (src == null) return;
+
+            Bitmap cur = src;
+            if (deg != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(deg);
+                cur = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true);
+            }
+            Bitmap out = cur;
+            if (aspect > 0.05f) {
+                float a = (float) cur.getWidth() / (float) cur.getHeight();
+                int cw = cur.getWidth(), ch = cur.getHeight();
+                if (a > aspect * 1.001f) cw = Math.round(ch * aspect);
+                else if (a < aspect / 1.001f) ch = Math.round(cw / aspect);
+                cw = Math.max(1, Math.min(cw, cur.getWidth()));
+                ch = Math.max(1, Math.min(ch, cur.getHeight()));
+                if (cw != cur.getWidth() || ch != cur.getHeight()) {
+                    out = Bitmap.createBitmap(cur, (cur.getWidth() - cw) / 2,
+                            (cur.getHeight() - ch) / 2, cw, ch);
+                }
+            }
+            FileOutputStream fo = new FileOutputStream(f);
+            out.compress(Bitmap.CompressFormat.JPEG, 93, fo);
+            fo.close();
+            if (out != cur) out.recycle();
+            if (cur != src) cur.recycle();
+            src.recycle();
+            android.media.ExifInterface ex = new android.media.ExifInterface(f.getAbsolutePath());
+            ex.setAttribute(android.media.ExifInterface.TAG_ORIENTATION,
+                    String.valueOf(android.media.ExifInterface.ORIENTATION_NORMAL));
+            ex.saveAttributes();
+        } catch (Exception ignored) { }
     }
 
     private void closeCamera() {

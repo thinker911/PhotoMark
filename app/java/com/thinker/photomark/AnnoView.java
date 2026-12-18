@@ -62,6 +62,9 @@ public class AnnoView extends View {
 
     public void setBitmap(Bitmap b) { bmp = b; invalidate(); }
     public Bitmap bitmap() { return bmp; }
+
+    /** 正在编辑、还没落到列表里的那一个标注 */
+    public Anno activeAnno() { return active; }
     public List<Anno> annos() { return annos; }
 
     public Anno selected() { return selected; }
@@ -273,11 +276,9 @@ public class AnnoView extends View {
                     active.tipY = ny(y);
                     active.text = "";
                     activeVisible = false;
-                    if (textLine != 0 || textColor != 0 || textBg != 0) {
-                        active.lineColor = textLine;
-                        active.textColor = textColor;
-                        active.bgColor = textBg;
-                    }
+                    if (textLine != 0) active.lineColor = textLine;
+                    if (textColor != 0) active.textColor = textColor;
+                    if (textBg != 0) active.bgColor = textBg;
                 }
                 if (tool != Anno.TEXT) activeVisible = true;
                 if (tool == Anno.PEN) {

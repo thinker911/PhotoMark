@@ -61,6 +61,18 @@ public class Store {
 
     public static File thumbFile(String id) { return new File(dirThumbs(), id + ".jpg"); }
 
+    /** 哪些照片的缩略图被重画过了，首页要丢掉对应的内存缓存 */
+    private static final java.util.Set<String> THUMB_DIRTY =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    public static void markThumbDirty(String id) { THUMB_DIRTY.add(id); }
+
+    public static java.util.List<String> takeDirtyThumbs() {
+        java.util.List<String> out = new java.util.ArrayList<>(THUMB_DIRTY);
+        THUMB_DIRTY.clear();
+        return out;
+    }
+
     public static File dirAnno() {
         File f = new File(root(CTX), "anno");
         if (!f.exists()) f.mkdirs();
@@ -261,6 +273,26 @@ public class Store {
             } catch (Exception ignored) { }
         }
         return b;
+    }
+
+    /** 照片实际显示尺寸（已按 EXIF 修正） */
+    public static int[] shownSize(File f) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int w = o.outWidth, h = o.outHeight;
+            android.media.ExifInterface ex = new android.media.ExifInterface(f.getAbsolutePath());
+            int or = ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL);
+            boolean swap = or == android.media.ExifInterface.ORIENTATION_ROTATE_90
+                    || or == android.media.ExifInterface.ORIENTATION_ROTATE_270
+                    || or == android.media.ExifInterface.ORIENTATION_TRANSPOSE
+                    || or == android.media.ExifInterface.ORIENTATION_TRANSVERSE;
+            return swap ? new int[]{h, w} : new int[]{w, h};
+        } catch (Exception e) {
+            return new int[]{0, 0};
+        }
     }
 
     public static Bitmap decodeSampled(File f, int maxSide) {

@@ -172,7 +172,7 @@ public class WebDav {
      *  返回 null 表示成功，否则为可直接展示的错误描述 */
     public static String probeWrite(String url, String user, String pass) {
         long t0 = System.currentTimeMillis();
-        String name = ".pm_probe_" + System.currentTimeMillis();
+        String name = "pm-probe-" + System.currentTimeMillis() + ".txt";   // 不用隐藏文件名：部分服务直接 405
         byte[] body = "PhotoMark".getBytes();
         try {
             // 目录不存在先建
@@ -186,6 +186,7 @@ public class WebDav {
             c.setFixedLengthStreamingMode(body.length);
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
+            c.setInstanceFollowRedirects(false);
             try (OutputStream os = c.getOutputStream()) { os.write(body); }
             int code = c.getResponseCode();
             try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
@@ -194,6 +195,10 @@ public class WebDav {
             if (code == 409) {   // 目录确实没有：建完再试一次
                 mkdir(url, user, pass);
                 return probeWrite(url, user, pass);
+            }
+            if (code == 301 || code == 302 || code == 307 || code == 308) {
+                lastError = "HTTP " + code + "（服务器要求重定向，地址应填最终 DAV 地址）";
+                return lastError;
             }
             if (code < 200 || code >= 300) {
                 lastError = "HTTP " + code + "（写入被拒）";

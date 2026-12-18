@@ -1,7 +1,6 @@
 package com.thinker.photomark;
 
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PointF;
@@ -20,7 +19,7 @@ public class Anno {
 
     public int type;
     public boolean box = true;      // 文字是否带圆角框+指示箭头
-    public float x1, y1, x2, y2;      // 起点/终点 或 外接框
+    public float x1, y1, x2, y2;      // 起点/终点 或 外接框；TEXT 用 x1,y1 表示框中心
     public int color = 0xFF38C6F4;
     public float stroke = 0.006f;      // 相对短边
     public String text = "";           // 文字标注内容
@@ -28,14 +27,50 @@ public class Anno {
     public List<PointF> path;          // 画笔轨迹
     public float tipX = -1, tipY = -1;   // 文字标注箭头尖端（归一化，-1 表示未设置）
 
+    // 文字标注三色：-1 表示沿用旧版单色行为
+    public int lineColor = -1;   // 箭头 + 边框
+    public int textColor = -1;   // 文字
+    public int bgColor = 0;      // 框底色，0 表示旧版深色底
+
+    /** 文字框字号（像素），随图片短边缩放 */
+    public static float textSize(float w, float h) {
+        return Math.max(11f, Math.min(w, h) * 0.045f);
+    }
+
+    /** 文字框矩形（像素），由文字内容自适应 */
+    public RectF textRect(float w, float h) {
+        float size = textSize(w, h);
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setTextSize(size);
+        String body = text == null || text.isEmpty() ? "文字" : text;
+        String[] lines = body.split("\n");
+        float maxW = 0;
+        for (String ln : lines) maxW = Math.max(maxW, t.measureText(ln));
+        float pad = size * 0.62f;
+        float bw = maxW + pad * 2;
+        float bh = lines.length * size * 1.32f + pad * 1.15f;
+        float cx = x1 * w, cy = y1 * h;
+        return new RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2);
+    }
+
+    public int line() { return lineColor >= 0 ? lineColor : color; }
+    public int textCol() { return textColor >= 0 ? textColor : color; }
+    public int bg() { return bgColor != 0 ? bgColor : 0xE60C0F14; }
+
     public JSONObject toJson() {
         try {
             JSONObject o = new JSONObject();
             o.put("t", type);
-        if (type == TEXT) o.put("box", box);
+            if (type == TEXT) {
+                o.put("box", box);
+                o.put("cx", 1);
+                JSONArray c2 = new JSONArray();
+                c2.put(line()); c2.put(textCol()); c2.put(bg());
+                o.put("c2", c2);
+            }
             o.put("x1", x1); o.put("y1", y1); o.put("x2", x2); o.put("y2", y2);
             o.put("c", color); o.put("s", stroke);
-            o.put("tx", text); o.put("v", value);
+            o.put("tx", text == null ? "" : text); o.put("v", value == null ? "" : value);
             if (type == TEXT && tipX >= 0) { o.put("ax", tipX); o.put("ay", tipY); }
             if (path != null) {
                 JSONArray a = new JSONArray();
@@ -57,6 +92,25 @@ public class Anno {
         a.text = o.optString("tx");
         a.value = o.optString("v");
         if (o.has("ax")) { a.tipX = (float) o.optDouble("ax"); a.tipY = (float) o.optDouble("ay"); }
+        if (a.type == TEXT) {
+            JSONArray c2 = o.optJSONArray("c2");
+            if (c2 != null && c2.length() == 3) {
+                a.lineColor = c2.optInt(0);
+                a.textColor = c2.optInt(1);
+                a.bgColor = c2.optInt(2);
+            } else {
+                // 旧工程：x1,y1~x2,y2 是框的两角，转成中心
+                a.lineColor = a.color;
+                a.textColor = a.color;
+                a.bgColor = 0xE60C0F14;
+            }
+            if (o.optInt("cx", 0) != 1) {
+                float cx = (a.x1 + a.x2) / 2f, cy = (a.y1 + a.y2) / 2f;
+                if (a.tipX < 0) { a.tipX = a.x2; a.tipY = a.y1 - 0.06f; }
+                a.x1 = cx; a.y1 = cy;
+                a.x2 = 0; a.y2 = 0;
+            }
+        }
         JSONArray p = o.optJSONArray("p");
         if (p != null) {
             a.path = new ArrayList<>();
@@ -83,6 +137,7 @@ public class Anno {
     }
 
     public RectF bounds(float w, float h) {
+        if (type == TEXT) return textRect(w, h);
         RectF r = new RectF(Math.min(x1, x2), Math.min(y1, y2),
                 Math.max(x1, x2), Math.max(y1, y2));
         if (type == PEN && path != null && !path.isEmpty()) {
@@ -98,6 +153,13 @@ public class Anno {
 
     public boolean contains(float px, float py, float w, float h) {
         RectF r = bounds(w, h);
+        if (type == TEXT) {
+            if (r.contains(px, py)) return true;
+            if (box && tipX >= 0) {
+                return Math.hypot(px - tipX * w, py - tipY * h) < dp(20);
+            }
+            return false;
+        }
         float pad = Math.max(r.width(), r.height()) * 0.08f + dp(18);
         return r.contains(px, py) || (r.width() < dp(28) && nearLine(px, py, w, h));
     }
@@ -115,37 +177,50 @@ public class Anno {
 
     private float dp(float v) { return v * 3f; }
 
-    /** 可拖动控制点：0..3 四角，4 为文字箭头尖端；无则返回空 */
-    public List<PointF> handles() {
+    /**
+     * 可拖动控制点（像素，相对图片左上角）：
+     * 普通标注 0..3 四角；文字标注 0 为框锚点、1 为箭头尖端；画笔没有
+     */
+    public List<PointF> handles(float w, float h) {
         List<PointF> out = new ArrayList<>();
         if (type == PEN) return out;
-        out.add(new PointF(x1, y1));
-        out.add(new PointF(x2, y2));
-        if (type == RECT || type == CIRCLE || type == TEXT || type == MOSAIC) {
-            out.add(new PointF(x1, y2));
-            out.add(new PointF(x2, y1));
+        if (type == TEXT) {
+            RectF r = textRect(w, h);
+            out.add(new PointF(r.centerX(), r.top - textSize(w, h) * 1.15f));
+            if (box && tipX >= 0) out.add(new PointF(tipX * w, tipY * h));
+            return out;
         }
-        if (type == TEXT && box) {
-            float tx = tipX >= 0 ? tipX : Math.max(x1, x2) + 0.07f;
-            float ty = tipY >= 0 ? tipY : Math.min(y1, y2) - 0.09f;
-            out.add(new PointF(tx, ty));
+        out.add(new PointF(x1 * w, y1 * h));
+        out.add(new PointF(x2 * w, y2 * h));
+        if (type == RECT || type == CIRCLE || type == MOSAIC) {
+            out.add(new PointF(x1 * w, y2 * h));
+            out.add(new PointF(x2 * w, y1 * h));
         }
         return out;
     }
 
-    public void setHandle(int idx, float nx2, float ny2) {
+    public void setHandle(int idx, float px, float py, float w, float h) {
+        if (type == TEXT) {
+            if (idx == 0) {
+                x1 = px / w;
+                y1 = (py + textSize(w, h) * 1.15f) / h;
+            } else if (idx == 1) {
+                tipX = px / w; tipY = py / h;
+            }
+            return;
+        }
+        float nx2 = px / w, ny2 = py / h;
         switch (idx) {
             case 0: x1 = nx2; y1 = ny2; break;
             case 1: x2 = nx2; y2 = ny2; break;
             case 2: x1 = nx2; y2 = ny2; break;
             case 3: x2 = nx2; y1 = ny2; break;
-            case 4: tipX = nx2; tipY = ny2; break;
         }
     }
 
     public void move(float dxN, float dyN) {
+        if (type == TEXT) { x1 += dxN; y1 += dyN; return; }   // 框整体移动，箭头不动
         x1 += dxN; y1 += dyN; x2 += dxN; y2 += dyN;
-        if (tipX >= 0) { tipX += dxN; tipY += dyN; }
         if (path != null) for (PointF p : path) { p.x += dxN; p.y += dyN; }
     }
 
@@ -167,7 +242,6 @@ public class Anno {
                 c.drawLine(qx, qy, bx, by, p);
                 head(c, p, bx, by, qx, qy);
                 head(c, p, qx, qy, bx, by);
-                int ticks = (int) (Math.min(w, h) / (stroke * Math.min(w, h) * 6));
                 drawLabel(c, p, qx, qy, bx, by, w, h);
                 break;
             }
@@ -239,60 +313,55 @@ public class Anno {
     }
 
     private void drawTextBox(Canvas c, float w, float h) {
-        float qx = x1 * w, qy = y1 * h, bx = x2 * w, by = y2 * h;
-        RectF r = new RectF(Math.min(qx, bx), Math.min(qy, by), Math.max(qx, bx), Math.max(qy, by));
-        float rad = Math.max(6f, r.height() * 0.20f);      // 四角圆弧
+        RectF r = textRect(w, h);
+        float size = textSize(w, h);
+        float rad = Math.max(7f, size * 0.62f);
+
         Paint s = new Paint(Paint.ANTI_ALIAS_FLAG);
         s.setStyle(Paint.Style.STROKE);
-        s.setColor(color);
-        s.setStrokeWidth(stroke * Math.min(w, h));
+        s.setColor(line());
+        s.setStrokeWidth(Math.max(2f, stroke * Math.min(w, h)));
+        s.setStrokeCap(Paint.Cap.ROUND);
+        s.setStrokeJoin(Paint.Join.ROUND);
 
-        // 箭头几何（先画，压在框下）
-        float tx = tipX >= 0 ? tipX * w : r.right + Math.min(w, h) * 0.07f;
-        float ty = tipY >= 0 ? tipY * h : r.top - Math.min(w, h) * 0.09f;
-        float cx = r.centerX(), cy = r.centerY();
-        float dx = tx - cx, dy = ty - cy;
-        float ex, ey;
-        if (Math.abs(dx) * r.height() > Math.abs(dy) * r.width()) {
-            ex = dx > 0 ? r.right : r.left;
-            ey = cy + (dx == 0 ? 0 : dy * ((ex - cx) / dx));
-        } else {
-            ey = dy > 0 ? r.bottom : r.top;
-            ex = cx + (dy == 0 ? 0 : dx * ((ey - cy) / dy));
-        }
-        ey = Math.max(r.top, Math.min(r.bottom, ey));
-        ex = Math.max(r.left, Math.min(r.right, ex));
-        if (box) {
-            Paint ap = new Paint(s);
-            c.drawLine(ex, ey, tx, ty, ap);
-            head(c, ap, ex, ey, tx, ty);
+        if (box && tipX >= 0) {
+            float tx = tipX * w, ty = tipY * h;
+            float cx = r.centerX(), cy = r.centerY();
+            float dx = tx - cx, dy = ty - cy;
+            float ex, ey;
+            if (Math.abs(dx) * r.height() > Math.abs(dy) * r.width()) {
+                ex = dx > 0 ? r.right : r.left;
+                ey = cy + (dx == 0 ? 0 : dy * ((ex - cx) / dx));
+            } else {
+                ey = dy > 0 ? r.bottom : r.top;
+                ex = cx + (dy == 0 ? 0 : dx * ((ey - cy) / dy));
+            }
+            ey = Math.max(r.top, Math.min(r.bottom, ey));
+            ex = Math.max(r.left, Math.min(r.right, ex));
+            c.drawLine(ex, ey, tx, ty, s);
+            head(c, s, ex, ey, tx, ty);
         }
 
         if (box) {
             Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
             f.setStyle(Paint.Style.FILL);
-            f.setColor(0xE60C0F14);
+            f.setColor(bg());
             roundRectArc(c, r, rad, f);
             roundRectArc(c, r, rad, s);
         }
 
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setColor(color);
+        t.setColor(textCol());
         t.setTextAlign(Paint.Align.CENTER);
-        float pad = Math.max(8f, r.width() * 0.04f);
-        float maxW = r.width() - pad * 2;
-        float size = Math.min(w, h) * 0.042f;
-        String[] lines = text.split("\n");
-        for (String ln : lines) {
-            float tw = t.measureText(ln);
-            if (tw > maxW && tw > 0) size *= maxW / tw;
-        }
-        t.setTextSize(Math.max(9f, Math.min(size, r.height() * 0.5f)));
-        float lh = t.getTextSize() * 1.3f;
-        float startY = r.centerY() - (lines.length - 1) * lh / 2f
-                + t.getTextSize() * 0.35f;
+        t.setTextSize(size);
+        String body = text == null || text.isEmpty() ? "文字" : text;
+        String[] lines = body.split("\n");
+        Paint.FontMetrics fm = t.getFontMetrics();
+        float lh = size * 1.32f;
+        float total = lines.length * lh;
+        float baseY = r.centerY() - total / 2f + lh / 2f - (fm.ascent + fm.descent) / 2f;
         for (int i = 0; i < lines.length; i++) {
-            c.drawText(lines[i], r.centerX(), startY + i * lh, t);
+            c.drawText(lines[i], r.centerX(), baseY + i * lh, t);
         }
     }
 

@@ -280,7 +280,7 @@ public class MainActivity extends Activity {
         card.setPadding(0, dp(6), 0, dp(6));
 
         String[] items = {"清空数据", "导出备份", "恢复备份", "系统设置"};
-        int[] icons = {Icons.TRASH, Icons.UPLOAD, Icons.UPLOAD, Icons.GEAR};
+        int[] icons = {Icons.TRASH, Icons.UPLOAD, Icons.DOWNLOAD, Icons.GEAR};
         for (int i = 0; i < items.length; i++) {
             final int idx = i;
             boolean danger = i == 0;
@@ -379,22 +379,19 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_CAMERA) {
-            if (res != RESULT_OK) {
-                toast("已取消拍照");
+            // 以文件为准：部分 ROM 的相机确认后回传的 resultCode 不是 RESULT_OK
+            File f = pendingCaptureFile();
+            if (f == null || !f.exists() || f.length() == 0) {
+                toast(res == RESULT_OK ? "相机没有写入图片（0 字节），请重试" : "已取消拍照");
             } else {
-                File f = pendingCaptureFile();
-                if (f == null || !f.exists() || f.length() == 0) {
-                    toast("相机没有写入图片（0 字节），请重试");
-                } else {
-                    try {
-                        Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
-                        f.delete();
-                        getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_path").apply();
-                        pendingFile = null;
-                        openEditor(p);
-                    } catch (Exception e) {
-                        toast("导入失败：" + e.getMessage());
-                    }
+                try {
+                    Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
+                    f.delete();
+                    getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_path").apply();
+                    pendingFile = null;
+                    openEditor(p);
+                } catch (Exception e) {
+                    toast("导入失败：" + e.getMessage());
                 }
             }
         } else if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) {

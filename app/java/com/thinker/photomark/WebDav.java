@@ -4,6 +4,7 @@ import android.util.Base64;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -114,6 +115,28 @@ public class WebDav {
             return "服务器返回 " + code;
         } catch (Exception e) {
             return "上传失败：" + e.getMessage();
+        }
+    }
+
+    /** 下载备份到本地文件；返回 null 表示成功 */
+    public static String get(String url, String user, String pass, String remoteName, File out) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(join(url, remoteName)).openConnection();
+            c.setRequestMethod("GET");
+            c.setRequestProperty("Authorization", auth(user, pass));
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return "服务器返回 " + code;
+            try (InputStream in = c.getInputStream();
+                 FileOutputStream os = new FileOutputStream(out)) {
+                byte[] buf = new byte[64 * 1024];
+                int r;
+                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+            }
+            return null;
+        } catch (Exception e) {
+            return "下载失败：" + e.getMessage();
         }
     }
 

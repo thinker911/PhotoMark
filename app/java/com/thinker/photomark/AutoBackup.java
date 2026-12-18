@@ -18,11 +18,22 @@ public class AutoBackup {
         return c.getSharedPreferences("pm", Context.MODE_PRIVATE);
     }
 
+    /** 服务器上的备份目录（地址 + 目录名） */
+    public static String base(SharedPreferences p) {
+        String url = p.getString("dav_url", "").trim();
+        String dir = p.getString("dav_dir", "PhotoMark").trim();
+        while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
+        while (dir.startsWith("/")) dir = dir.substring(1);
+        while (dir.endsWith("/")) dir = dir.substring(0, dir.length() - 1);
+        return dir.isEmpty() ? url : url + "/" + dir;
+    }
+
     /** 是否到期 */
     public static boolean due(Context c) {
         SharedPreferences p = sp(c);
         String url = p.getString("dav_url", "");
         if (url == null || url.isEmpty()) return false;
+        if (!p.getBoolean("auto", true)) return false;
         int days = p.getInt("days", 7);
         long last = p.getLong("dav_last", 0);
         if (last == 0) return true;
@@ -44,7 +55,7 @@ public class AutoBackup {
     /** 立即备份一次（后台线程） */
     public static void run(final Context c, final Callback cb) {
         final SharedPreferences p = sp(c);
-        final String url = p.getString("dav_url", "");
+        final String url = base(p);
         final String user = p.getString("dav_user", "");
         final String pass = p.getString("dav_pass", "");
         if (url.isEmpty()) { if (cb != null) cb.done(false, "请先设置 WebDAV 地址"); return; }
@@ -83,7 +94,7 @@ public class AutoBackup {
 
     public static void list(final Context c, final ListCallback cb) {
         final SharedPreferences p = sp(c);
-        final String url = p.getString("dav_url", "");
+        final String url = base(p);
         final String user = p.getString("dav_user", "");
         final String pass = p.getString("dav_pass", "");
         if (url.isEmpty()) { cb.done(null); return; }

@@ -22,6 +22,8 @@
         </activity>
         <activity android:name=".EditorActivity" android:exported="false" />
         <activity android:name=".CatActivity" android:exported="false" />
+        <activity android:name=".WebDavActivity"
+            android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
 
         <provider

@@ -12,7 +12,7 @@ public class Icons {
     public static final int CAMERA = 0, GALLERY = 1, BACK = 2, UNDO = 3, REDO = 4,
             SAVE = 5, TRASH = 6, MORE = 7, SEARCH = 8, GRID = 9,
             T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
-            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24;
+            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24, DOWNLOAD = 25, REFRESH = 26;
 
     public static Bitmap make(Context c, int type, int color, int sizePx) {
         int s = sizePx;
@@ -155,15 +155,42 @@ public class Icons {
                 cv.drawLine(5 * u, 19.5f * u, 19 * u, 19.5f * u, p);
                 cv.drawLine(19 * u, 19.5f * u, 19 * u, 15 * u, p);
                 break;
-            case GEAR:
-                cv.drawCircle(12 * u, 12 * u, 3.3f * u, p);
+            case GEAR: {
+                Path gp = new Path();
+                float[] angs = {-16f, -9f, 9f, 16f};
+                float Ri = 7.0f * u, Ro = 9.7f * u;
                 for (int i = 0; i < 8; i++) {
-                    double a = i * Math.PI / 4;
-                    float x1 = (float) (12 + 5.4 * Math.cos(a)) * u, y1 = (float) (12 + 5.4 * Math.sin(a)) * u;
-                    float x2 = (float) (12 + 7.6 * Math.cos(a)) * u, y2 = (float) (12 + 7.6 * Math.sin(a)) * u;
-                    cv.drawLine(x1, y1, x2, y2, p);
+                    float base = i * 45f;
+                    for (int k = 0; k < 4; k++) {
+                        double a = Math.toRadians(base + angs[k]);
+                        float rr = k == 1 || k == 2 ? Ro : Ri;
+                        float xx = (float) (12 * u + rr * Math.cos(a));
+                        float yy = (float) (12 * u + rr * Math.sin(a));
+                        if (i == 0 && k == 0) gp.moveTo(xx, yy); else gp.lineTo(xx, yy);
+                    }
                 }
+                gp.close();
+                cv.drawPath(gp, p);
+                cv.drawCircle(12 * u, 12 * u, 3.1f * u, p);
                 break;
+            }
+            case DOWNLOAD:
+                cv.drawLine(12 * u, 4 * u, 12 * u, 13.6f * u, p);
+                cv.drawLine(8.5f * u, 10.1f * u, 12 * u, 13.6f * u, p);
+                cv.drawLine(15.5f * u, 10.1f * u, 12 * u, 13.6f * u, p);
+                cv.drawLine(5 * u, 15.6f * u, 5 * u, 19.5f * u, p);
+                cv.drawLine(5 * u, 19.5f * u, 19 * u, 19.5f * u, p);
+                cv.drawLine(19 * u, 19.5f * u, 19 * u, 15.6f * u, p);
+                break;
+            case REFRESH: {
+                RectF arcR = new RectF(4.5f * u, 5.2f * u, 17.5f * u, 18.2f * u);
+                Path rp = new Path();
+                rp.addArc(arcR, 210, 300);
+                cv.drawPath(rp, p);
+                cv.drawLine(14.6f * u, 4.2f * u, 17.4f * u, 6.6f * u, p);
+                cv.drawLine(17.4f * u, 6.6f * u, 14.6f * u, 8.6f * u, p);
+                break;
+            }
             case X:
                 cv.drawLine(6.5f * u, 6.5f * u, 17.5f * u, 17.5f * u, p);
                 cv.drawLine(17.5f * u, 6.5f * u, 6.5f * u, 17.5f * u, p);

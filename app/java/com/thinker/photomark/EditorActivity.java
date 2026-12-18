@@ -27,12 +27,16 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private float stroke = 0.006f;
     private int toolIdx = 0;
 
-    private static final int[] TOOL_ICONS = {Icons.T_ARROW, Icons.T_DIM, Icons.T_RECT,
-            Icons.T_CIRCLE, Icons.T_TEXTBOX, Icons.T_TEXT, Icons.T_PEN, Icons.T_MOSAIC};
-    private static final int[] TOOL_TYPES = {Anno.ARROW, Anno.DIM, Anno.RECT, Anno.CIRCLE,
-            Anno.TEXT, Anno.TEXT, Anno.PEN, Anno.MOSAIC};
-    private static final String[] TOOL_NAMES = {"箭头", "尺寸线", "矩形", "圆形",
-            "文字标注", "文字", "画笔", "马赛克"};
+    private static final int[] TOOL_ICONS = {Icons.T_TEXTBOX, Icons.T_ARROW, Icons.T_DIM,
+            Icons.T_RECT, Icons.T_CIRCLE, Icons.T_TEXT, Icons.T_PEN, Icons.T_MOSAIC};
+    private static final int[] TOOL_TYPES = {Anno.TEXT, Anno.ARROW, Anno.DIM,
+            Anno.RECT, Anno.CIRCLE, Anno.TEXT, Anno.PEN, Anno.MOSAIC};
+    private static final boolean[] TOOL_BOX = {true, true, true, true, true, false, true, true};
+    private static final String[] TOOL_NAMES = {"文字标注", "箭头", "尺寸线", "矩形",
+            "圆形", "文字", "画笔", "马赛克"};
+    private static final int[] PALETTE = {0xFFFFFFFF, 0xFF0C0F14, 0xFF38C6F4, 0xFFFF5D5D,
+            0xFFFFC93C, 0xFF7CF59B, 0xFF8A97A3};
+    private int defLine = 0xFF0C0F14, defText = 0xFF0C0F14, defBg = 0xFFFFFFFF;
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -268,25 +272,128 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         dlg.show();
     }
 
+    /** 颜色面板：色块显示，文字标注分箭头/边框、文字、背景三项，底部「确定」 */
     private void showColorPicker() {
-        String[] names = {"天青蓝", "白", "红", "黄", "绿"};
-        final int[] cols = {0xFF38C6F4, 0xFFFFFFFF, 0xFFFF5D5D, 0xFFFFC93C, 0xFF7CF59B};
-        int sel = 0;
-        for (int i = 0; i < cols.length; i++) if (cols[i] == color) sel = i;
-        PmDialog.of(this).choices(names, sel, idx -> {
-            color = cols[idx];
-            view.color = color;
-            colorDot.setBackground(dot(color));
-        }).show();
+        final Anno sel = view.selected();
+        final boolean textMode = sel != null ? sel.type == Anno.TEXT
+                : TOOL_TYPES[toolIdx] == Anno.TEXT;
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(16), dp(18), dp(14));
+        card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+
+        final boolean[] pushed = {false};
+        if (textMode) {
+            final Anno tgt = sel != null && sel.type == Anno.TEXT ? sel : null;
+            addColorRow(card, "箭头与边框",
+                    tgt != null ? tgt.line() : defLine, c -> {
+                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        defLine = c;
+                        if (tgt != null) { tgt.lineColor = c; view.invalidate(); }
+                    });
+            addColorRow(card, "文字",
+                    tgt != null ? tgt.textCol() : defText, c -> {
+                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        defText = c;
+                        if (tgt != null) { tgt.textColor = c; view.invalidate(); }
+                    });
+            addColorRow(card, "背景",
+                    tgt != null ? tgt.bg() : defBg, c -> {
+                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        defBg = c;
+                        if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
+                    });
+        } else {
+            addColorRow(card, "", sel != null && sel.type != Anno.TEXT ? sel.color : color, c -> {
+                color = c;
+                view.color = color;
+                colorDot.setBackground(dot(color));
+                if (sel != null && sel.type != Anno.TEXT) {
+                    if (!pushed[0]) { view.pushUndo(); pushed[0] = true; }
+                    sel.color = c;
+                    view.invalidate();
+                }
+            });
+        }
+
+        TextView done = new TextView(this);
+        done.setText("确定");
+        done.setTextSize(15);
+        done.setGravity(Gravity.CENTER);
+        done.setTextColor(0xFF0C0F14);
+        done.setBackground(round(0xFF38C6F4, dp(12), 0, 0));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        dlp.topMargin = dp(16);
+        card.addView(done, dlp);
+        done.setOnClickListener(v -> dlg.dismiss());
+
+        dlg.setContentView(card);
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            w.setDimAmount(0.5f);
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setLayout(getResources().getDisplayMetrics().widthPixels - dp(32),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+        }
+        dlg.show();
+    }
+
+    private void addColorRow(LinearLayout card, String label, int current,
+                             java.util.function.IntConsumer pick) {
+        if (!label.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText(label);
+            t.setTextSize(12);
+            t.setTextColor(0xFF8A97A3);
+            t.setPadding(dp(2), dp(12), 0, dp(8));
+            card.addView(t);
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        card.addView(row);
+        for (int i = 0; i < PALETTE.length; i++) {
+            final int col = PALETTE[i];
+            final boolean on = col == current;
+            FrameLayout cell = new FrameLayout(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+            cell.setLayoutParams(lp);
+            cell.setBackground(on ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
+                    : round(0x00FFFFFF, dp(10), 0, 0));
+            View sw = new View(this);
+            sw.setBackground(dot(col));
+            FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(dp(26), dp(26));
+            slp.gravity = Gravity.CENTER;
+            cell.addView(sw, slp);
+            cell.setOnClickListener(v -> {
+                pick.accept(col);
+                for (int k = 0; k < row.getChildCount(); k++) {
+                    boolean sel2 = PALETTE[k] == col;
+                    row.getChildAt(k).setBackground(sel2
+                            ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
+                            : round(0x00FFFFFF, dp(10), 0, 0));
+                }
+            });
+            row.addView(cell);
+        }
     }
 
     private void selectTool(int idx, boolean toast) {
         toolIdx = idx;
         view.tool = TOOL_TYPES[idx];
-        view.boxTool = idx != 5;
+        view.boxTool = TOOL_BOX[idx];
         view.color = color;
         view.stroke = stroke;
+        // 无框「文字」默认白字，带框「文字标注」用设定三色
+        view.textLine = TOOL_BOX[idx] ? defLine : 0xFFF2F6F9;
+        view.textColor = TOOL_BOX[idx] ? defText : 0xFFF2F6F9;
+        view.textBg = defBg;
         getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("tool", idx).apply();
+        if (colorDot != null) colorDot.setBackground(dot(TOOL_TYPES[idx] == Anno.TEXT ? defBg : color));
         toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], 0xFF38C6F4, dp(22)));
         if (toast) PmToast.show(this, TOOL_NAMES[idx]);
     }
@@ -340,14 +447,6 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     public void onRequestText(final Anno target, final boolean edit) {
         final PmDialog[] holder = new PmDialog[1];
         final boolean creating = !edit;
-        if (creating) {
-            target.x2 = Math.min(0.98f, target.x1 + 0.34f);
-            target.y2 = Math.min(0.98f, target.y1 + 0.12f);
-            if (target.box) {
-                target.tipX = Math.min(0.99f, target.x2 + 0.08f);
-                target.tipY = Math.max(0.01f, target.y1 - 0.10f);
-            }
-        }
         holder[0] = PmDialog.of(this)
                 .input(edit ? target.text : "", "输入文字，可换行")
                 .ok("确定", () -> {
@@ -355,8 +454,18 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                     if (s.trim().isEmpty()) return;
                     if (creating) {
                         target.text = s;
-                        target.color = color;
                         target.stroke = stroke;
+                        if (target.lineColor == 0 && target.textColor == 0 && target.bgColor == 0) {
+                            if (target.box) {
+                                target.lineColor = defLine;
+                                target.textColor = defText;
+                                target.bgColor = defBg;
+                            } else {
+                                target.lineColor = 0xFFF2F6F9;
+                                target.textColor = 0xFFF2F6F9;
+                                target.bgColor = 0x00000001;
+                            }
+                        }
                         view.pushUndo();
                         view.annos().add(target);
                     } else {

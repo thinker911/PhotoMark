@@ -31,6 +31,8 @@ public class AnnoView extends View {
     public int color = 0xFF38C6F4;
     public float stroke = 0.006f;
     public boolean boxTool = true;
+    // 文字标注默认三色（0 表示未设置，用 Anno 内置默认）
+    public int textLine = 0, textColor = 0, textBg = 0;
 
     private Anno active;          // 正在创建的标注
     private Anno selected;        // 选中的标注
@@ -162,11 +164,11 @@ public class AnnoView extends View {
         c.translate(r.left, r.top);
         c.drawRoundRect(b, dpx(8), dpx(8), selPaint);
         dotPaint.setColor(0xFF38C6F4);
-        List<PointF> hs = selected.handles();
+        List<PointF> hs = selected.handles(r.width(), r.height());
         for (PointF p : hs) {
-            c.drawCircle(p.x * r.width(), p.y * r.height(), dpx(5.5f), dotPaint);
+            c.drawCircle(p.x, p.y, dpx(5.5f), dotPaint);
             dotPaint.setColor(0xFF0C0F14);
-            c.drawCircle(p.x * r.width(), p.y * r.height(), dpx(2.6f), dotPaint);
+            c.drawCircle(p.x, p.y, dpx(2.6f), dotPaint);
             dotPaint.setColor(0xFF38C6F4);
         }
         // ✕ 角标（右上角外侧）
@@ -248,15 +250,26 @@ public class AnnoView extends View {
                 active.box = boxTool;
                 active.x1 = nx(x); active.y1 = ny(y);
                 active.x2 = nx(x); active.y2 = ny(y);
+                if (tool == Anno.TEXT) {
+                    active.tipX = nx(x);
+                    active.tipY = ny(y);
+                    active.text = "";
+                    if (textLine != 0 || textColor != 0 || textBg != 0) {
+                        active.lineColor = textLine;
+                        active.textColor = textColor;
+                        active.bgColor = textBg;
+                    }
+                }
                 if (tool == Anno.PEN) {
                     active.path = new ArrayList<>();
                     active.path.add(new PointF(nx(x), ny(y)));
                 }
                 if (tool == Anno.TEXT) {
-                    // 文字标注交给外部输入框创建，这里不留 pending 形状
+                    // 文字标注：先拖动拉出箭头与文本框，松手再弹输入
                     Anno created = active;
                     active = null;
-                    if (listener != null) listener.onRequestText(created, false);
+                    if (created != null && listener != null) listener.onRequestText(created, false);
+                    else invalidate();
                 }
                 moving = false;
                 invalidate();
@@ -265,7 +278,8 @@ public class AnnoView extends View {
             case MotionEvent.ACTION_MOVE: {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
                 if (handleIdx >= 0 && selected != null) {
-                    selected.setHandle(handleIdx, nx(x), ny(y));
+                    RectF rr = imgRect();
+                    selected.setHandle(handleIdx, x - rr.left, y - rr.top, rr.width(), rr.height());
                     invalidate();
                     return true;
                 }
@@ -279,6 +293,12 @@ public class AnnoView extends View {
                 }
                 if (active == null) return true;
                 float cx = nx(x), cy = ny(y);
+                if (active.type == Anno.TEXT) {
+                    active.x1 = Math.max(0.02f, Math.min(0.98f, cx));
+                    active.y1 = Math.max(0.02f, Math.min(0.98f, cy));
+                    invalidate();
+                    return true;
+                }
                 if (active.type == Anno.PEN) {
                     active.path.add(new PointF(cx, cy));
                 } else {
@@ -339,10 +359,10 @@ public class AnnoView extends View {
     }
 
     private int hitHandle(float x, float y, RectF r) {
-        List<PointF> hs = selected.handles();
+        List<PointF> hs = selected.handles(r.width(), r.height());
         for (int i = 0; i < hs.size(); i++) {
-            float hx = r.left + hs.get(i).x * r.width();
-            float hy = r.top + hs.get(i).y * r.height();
+            float hx = r.left + hs.get(i).x;
+            float hy = r.top + hs.get(i).y;
             if (Math.hypot(x - hx, y - hy) < dpx(22)) return i;
         }
         return -1;

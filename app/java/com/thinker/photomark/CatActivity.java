@@ -33,6 +33,7 @@ public class CatActivity extends Activity {
         ImageView cb, pencil, del, handle;
         TextView name;
         int slot;
+        int dragBase;   // 拖动开始时这一行所在的子 View 座位
     }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -201,15 +202,15 @@ public class CatActivity extends Activity {
         }
     }
 
-    /** 只有左侧手柄能拖动排序：按下时拍一次行位置快照，拖动全程只跟快照比，可连续跨多格 */
+    /** 只有左侧手柄能拖动排序：拖动期间不增删 View（摘掉 View 会取消触摸），只改数据顺序 + 平移 */
     private void attachDrag(final Row r) {
         r.handle.setOnTouchListener(new View.OnTouchListener() {
-            float grabDy;      // 按下时手指在这一行内的偏移
+            float grabDy;
             int listTopY;
-            float wantTop;     // 手指期望这一行的顶部位置（列表内坐标）
-            int slotH;         // 行高 + 间距
-            int firstTop;      // 第一行的顶部
-            int count;         // 行数
+            float wantTop;
+            int slotH;
+            int firstTop;
+            int count;
 
             private void syncListTop() {
                 int[] loc = new int[2];
@@ -217,12 +218,6 @@ public class CatActivity extends Activity {
                 listTopY = loc[1];
             }
 
-            /** 换位后要等一次布局，getTop 才是新位置，否则补偿量算错会把行甩出屏幕 */
-            private void anchor() {
-                try { r.view.setTranslationY(wantTop - r.view.getTop()); } catch (Exception ignored) { }
-            }
-
-            /** 手指贴近上下边缘时自动滚动，分组多了也能拖到看不见的位置 */
             private void autoScroll(float rawY) {
                 if (sc == null) return;
                 int[] loc = new int[2];
@@ -230,6 +225,18 @@ public class CatActivity extends Activity {
                 float top = loc[1], bottom = loc[1] + sc.getHeight(), edge = dp(56);
                 if (rawY < top + edge) sc.scrollBy(0, -dp(10));
                 else if (rawY > bottom - edge) sc.scrollBy(0, dp(10));
+            }
+
+            /** 按数据顺序把每一行平移到它的新槽位；被拖那行另外跟手指 */
+            private void layoutRows() {
+                for (int i = 0; i < rows.size(); i++) {
+                    Row x = rows.get(i);
+                    float base = firstTop + x.dragBase * slotH;
+                    x.view.setTranslationY(firstTop + i * slotH - base);
+                }
+                Row me = r;
+                float myBase = firstTop + me.dragBase * slotH;
+                me.view.setTranslationY(wantTop - myBase);
             }
 
             public boolean onTouch(View v, MotionEvent e) {
@@ -243,11 +250,13 @@ public class CatActivity extends Activity {
                         wantTop = r.view.getTop();
                         count = rows.size();
                         firstTop = rows.get(0).view.getTop();
-                        if (count > 1) slotH = rows.get(1).view.getTop() - firstTop;
+                        slotH = count > 1 ? rows.get(1).view.getTop() - firstTop : 0;
                         if (slotH <= 0) slotH = r.view.getHeight() + dp(8);
+                        for (int i = 0; i < count; i++) rows.get(i).dragBase = i;
                         r.view.setElevation(dp(10));
                         r.view.setAlpha(0.97f);
                         r.view.setTranslationZ(dp(4));
+                        r.view.bringToFront();
                         list.requestDisallowInterceptTouchEvent(true);
                         return true;
                     }
@@ -255,22 +264,22 @@ public class CatActivity extends Activity {
                         try {
                             autoScroll(e.getRawY());
                             syncListTop();
-                            float finger = e.getRawY() - listTopY;
-                            wantTop = finger - grabDy;
+                            wantTop = e.getRawY() - listTopY - grabDy;
                             float center = wantTop + r.view.getHeight() / 2f;
-                            // 目标槽位：按固定槽位中心统计，手指跨几格就落几格
                             int to = 0;
                             for (int k = 0; k < count; k++) {
-                                float mid = firstTop + k * slotH + slotH / 2f;
-                                if (center > mid) to++;
+                                if (center > firstTop + k * slotH + slotH / 2f) to++;
                             }
                             to = Math.max(0, Math.min(count - 1, to));
                             int from = rows.indexOf(r);
-                            if (to != from && moveRow(from, to)) {
-                                list.post(this::anchor);
-                            } else {
-                                r.view.setTranslationY(wantTop - r.view.getTop());
+                            if (to != from) {
+                                Row row = rows.remove(from);
+                                rows.add(to, row);
+                                Store.Group g = order.remove(from);
+                                order.add(to, g);
+                                for (int i = 0; i < rows.size(); i++) rows.get(i).slot = i;
                             }
+                            layoutRows();
                         } catch (Exception ex) {
                             render();
                         }
@@ -281,11 +290,10 @@ public class CatActivity extends Activity {
                         r.view.setElevation(0);
                         r.view.setTranslationZ(0);
                         r.view.setAlpha(1f);
-                        r.view.setTranslationY(0);
+                        for (Row x : rows) x.view.setTranslationY(0);
                         List<Store.Group> saved = new ArrayList<>(order);
                         for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;
                         Store.saveGroups(saved);
-                        // 按落库结果重建列表，避免视图状态残留
                         render();
                         return true;
                     }

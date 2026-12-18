@@ -295,7 +295,8 @@ public class CatActivity extends Activity {
                         r.view.setElevation(0);
                         r.view.setTranslationZ(0);
                         r.view.setAlpha(1f);
-                        for (Row x : rows) x.view.setTranslationY(0);
+                        // 不要在这里把位移清零：子 View 顺序还没变，清零会闪回旧布局（残影），
+                        // 交给 post 里的 render() 用新顺序重建
                         try {
                             List<Store.Group> saved = new ArrayList<>(order);
                             for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;

@@ -161,7 +161,57 @@ public class WebDav {
             }
             return code;
         } catch (Exception e) {
+            lastError = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
             return -1;
+        }
+    }
+
+    public static String lastError = "";
+
+    /** 写探测：PUT 一个小文件再删掉，测的是真正上传用的通道（不依赖 PROPFIND）。
+     *  返回 null 表示成功，否则为可直接展示的错误描述 */
+    public static String probeWrite(String url, String user, String pass) {
+        long t0 = System.currentTimeMillis();
+        String name = ".pm_probe_" + System.currentTimeMillis();
+        byte[] body = "PhotoMark".getBytes();
+        try {
+            // 目录不存在先建
+            if (probe(url, user, pass) == 404) mkdir(url, user, pass);
+            String target = join(url, name);
+            HttpURLConnection c = (HttpURLConnection) new URL(target).openConnection();
+            c.setRequestMethod("PUT");
+            c.setRequestProperty("Authorization", auth(user, pass));
+            c.setRequestProperty("Content-Type", "application/octet-stream");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(body.length);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            try (OutputStream os = c.getOutputStream()) { os.write(body); }
+            int code = c.getResponseCode();
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) { byte[] b = new byte[1024]; while (in.read(b) > 0) { } }
+            }
+            if (code == 409) {   // 目录确实没有：建完再试一次
+                mkdir(url, user, pass);
+                return probeWrite(url, user, pass);
+            }
+            if (code < 200 || code >= 300) {
+                lastError = "HTTP " + code + "（写入被拒）";
+                return lastError;
+            }
+            // 删掉探测文件，失败也不影响判定
+            try {
+                HttpURLConnection del = (HttpURLConnection) new URL(target).openConnection();
+                del.setRequestMethod("DELETE");
+                del.setRequestProperty("Authorization", auth(user, pass));
+                del.setConnectTimeout(8000);
+                del.setReadTimeout(8000);
+                del.getResponseCode();
+            } catch (Exception ignored) { }
+            return null;
+        } catch (Exception e) {
+            lastError = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
+            return lastError;
         }
     }
 

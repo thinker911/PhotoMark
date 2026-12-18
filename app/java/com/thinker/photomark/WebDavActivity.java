@@ -234,8 +234,6 @@ public class WebDavActivity extends Activity {
     private void testConn() {
         String root = sp.getString("dav_url", "").trim();
         if (root.isEmpty()) { PmToast.show(this, "请先填写服务器地址"); return; }
-        while (root.endsWith("/")) root = root.substring(0, root.length() - 1);
-        final String rootUrl = root;
         final String base = AutoBackup.base(sp);
         final String user = sp.getString("dav_user", "");
         final String pass = sp.getString("dav_pass", "");
@@ -243,30 +241,21 @@ public class WebDavActivity extends Activity {
         status.setTextColor(0xFF8A97A3);
         new Thread(() -> {
             long t0 = System.currentTimeMillis();
-            int c1 = WebDav.probe(rootUrl, user, pass);
+            String err = WebDav.probeWrite(base, user, pass);
             long ms = System.currentTimeMillis() - t0;
-            int c2 = (c1 >= 200 && c1 < 300) ? WebDav.probe(base, user, pass) : 0;
             runOnUiThread(() -> {
-                if (c1 == -1) {
-                    fail("网络不通：地址写错、或当前网络访问不了这台服务器");
-                } else if (c1 == 401 || c1 == 403) {
-                    fail("认证失败：账号或密码不对。123 云盘要用网页端「WebDAV」生成的独立密码");
-                } else if (c1 == 404) {
-                    fail("路径不存在：检查地址，123 云盘应为 https://webdav.123pan.cn/webdav");
-                } else if (c1 < 200 || c1 >= 300) {
-                    fail("服务器返回 " + c1 + "，检查地址是否正确");
-                } else if (!base.equals(rootUrl)) {
-                    if (c2 == 404) {
-                        ok("连接正常 · " + ms + " ms（目录 " + dirName() + " 还不存在，首次上传时自动创建）");
-                    } else if (c2 >= 200 && c2 < 300) {
-                        ok("连接正常 · " + ms + " ms（目录已存在）");
-                    } else if (c2 == 401 || c2 == 403) {
-                        fail("认证失败：目录没有访问权限");
-                    } else {
-                        fail("目录不可用：服务器返回 " + c2);
-                    }
+                if (err == null) {
+                    ok("连接正常 · " + ms + " ms（目录 " + dirName() + " 可写）");
+                    return;
+                }
+                if (err.contains("401") || err.contains("403")) {
+                    fail("认证失败：" + err + "。123 云盘要用网页端生成的 WebDAV 独立密码");
+                } else if (err.contains("404")) {
+                    fail("路径不存在：" + err + "，检查地址与目录名");
+                } else if (err.startsWith("HTTP ")) {
+                    fail("服务器拒绝写入：" + err);
                 } else {
-                    ok("连接正常 · " + ms + " ms");
+                    fail("连不上：" + err);
                 }
             });
         }).start();

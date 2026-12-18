@@ -248,6 +248,11 @@ public class WebDavActivity extends Activity {
                     ok("连接正常 · " + ms + " ms（目录 " + dirName() + " 可写）");
                     return;
                 }
+                if ("ROOT_ONLY".equals(err)) {
+                    status.setText("● 上级目录可写，但「" + dirName() + "」写不进去：请把备份目录留空（= 根目录）");
+                    status.setTextColor(0xFFFFC93C);
+                    return;
+                }
                 if (err.contains("401") || err.contains("403")) {
                     fail("认证失败：" + err + "。123 云盘要用网页端生成的 WebDAV 独立密码");
                 } else if (err.contains("404")) {

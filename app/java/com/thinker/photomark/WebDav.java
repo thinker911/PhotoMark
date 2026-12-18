@@ -93,8 +93,12 @@ public class WebDav {
         return m.find() ? m.group(1) : null;
     }
 
-    /** 上传文件；返回 null 表示成功，否则为错误描述 */
+    /** 上传文件；返回 null 表示成功，"OK_PARENT" 表示写到了上级目录，其它为错误描述 */
     public static String put(String url, String user, String pass, File file, String remoteName) {
+        return putTo(url, user, pass, file, remoteName, true);
+    }
+
+    private static String putTo(String url, String user, String pass, File file, String remoteName, boolean allowParent) {
         try {
             if (probe(url, user, pass) == 404) mkdir(url, user, pass);   // 有目录就直接传
             HttpURLConnection c = (HttpURLConnection) new URL(join(url, remoteName)).openConnection();
@@ -105,6 +109,7 @@ public class WebDav {
             c.setFixedLengthStreamingMode(file.length());
             c.setConnectTimeout(15000);
             c.setReadTimeout(60000);
+            c.setInstanceFollowRedirects(false);
             try (OutputStream os = c.getOutputStream();
                  FileInputStream in = new FileInputStream(file)) {
                 byte[] buf = new byte[64 * 1024];
@@ -113,6 +118,13 @@ public class WebDav {
             }
             int code = c.getResponseCode();
             if (code >= 200 && code < 300) return null;
+            if (code == 405 && allowParent) {            // 目录不可写：退到上级再传一次
+                String parent = parentOf(url);
+                if (parent != null) {
+                    String r2 = putTo(parent, user, pass, file, remoteName, false);
+                    if (r2 == null) return "OK_PARENT";
+                }
+            }
             return "服务器返回 " + code;
         } catch (Exception e) {
             return "上传失败：" + e.getMessage();
@@ -168,15 +180,23 @@ public class WebDav {
 
     public static String lastError = "";
 
-    /** 写探测：PUT 一个小文件再删掉，测的是真正上传用的通道（不依赖 PROPFIND）。
-     *  返回 null 表示成功，否则为可直接展示的错误描述 */
-    public static String probeWrite(String url, String user, String pass) {
-        long t0 = System.currentTimeMillis();
-        String name = "pm-probe-" + System.currentTimeMillis() + ".txt";   // 不用隐藏文件名：部分服务直接 405
+    private static String parentOf(String url) {
+        try {
+            java.net.URL u = new java.net.URL(url);
+            String path = u.getPath();
+            while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            int i = path.lastIndexOf('/');
+            if (i <= 0) return null;
+            String parent = path.substring(0, i);
+            return u.getProtocol() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "") + parent;
+        } catch (Exception e) { return null; }
+    }
+
+    /** 单次写探测；返回 null 成功，否则带 URL 与服务器正文的错误描述 */
+    private static String tryPut(String url, String user, String pass) {
+        String name = "pm-probe-" + System.currentTimeMillis() + ".txt";
         byte[] body = "PhotoMark".getBytes();
         try {
-            // 目录不存在先建
-            if (probe(url, user, pass) == 404) mkdir(url, user, pass);
             String target = join(url, name);
             HttpURLConnection c = (HttpURLConnection) new URL(target).openConnection();
             c.setRequestMethod("PUT");
@@ -189,35 +209,55 @@ public class WebDav {
             c.setInstanceFollowRedirects(false);
             try (OutputStream os = c.getOutputStream()) { os.write(body); }
             int code = c.getResponseCode();
+            String text = "";
             try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
-                if (in != null) { byte[] b = new byte[1024]; while (in.read(b) > 0) { } }
+                if (in != null) {
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] b = new byte[1024];
+                    int r;
+                    while ((r = in.read(b)) > 0 && bo.size() < 4096) bo.write(b, 0, r);
+                    text = bo.toString("UTF-8").replaceAll("\\s+", " ").trim();
+                }
             }
-            if (code == 409) {   // 目录确实没有：建完再试一次
-                mkdir(url, user, pass);
-                return probeWrite(url, user, pass);
+            if (code >= 200 && code < 300) {
+                try {
+                    HttpURLConnection del = (HttpURLConnection) new URL(target).openConnection();
+                    del.setRequestMethod("DELETE");
+                    del.setRequestProperty("Authorization", auth(user, pass));
+                    del.setConnectTimeout(8000);
+                    del.setReadTimeout(8000);
+                    del.getResponseCode();
+                } catch (Exception ignored) { }
+                return null;
             }
+            if (code == 409) { mkdir(url, user, pass); return "DIR_MISSING"; }
             if (code == 301 || code == 302 || code == 307 || code == 308) {
-                lastError = "HTTP " + code + "（服务器要求重定向，地址应填最终 DAV 地址）";
-                return lastError;
+                return "HTTP " + code + "（服务器要求重定向，地址应填最终 DAV 地址）";
             }
-            if (code < 200 || code >= 300) {
-                lastError = "HTTP " + code + "（写入被拒）";
-                return lastError;
-            }
-            // 删掉探测文件，失败也不影响判定
-            try {
-                HttpURLConnection del = (HttpURLConnection) new URL(target).openConnection();
-                del.setRequestMethod("DELETE");
-                del.setRequestProperty("Authorization", auth(user, pass));
-                del.setConnectTimeout(8000);
-                del.setReadTimeout(8000);
-                del.getResponseCode();
-            } catch (Exception ignored) { }
-            return null;
+            if (text.length() > 90) text = text.substring(0, 90) + "…";
+            return "HTTP " + code + " @ " + target + (text.isEmpty() ? "" : " · " + text);
         } catch (Exception e) {
-            lastError = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
-            return lastError;
+            return e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
         }
+    }
+
+    /** 写探测：先试目标目录，不行再试它的上级；返回 null=目录可写，"ROOT_ONLY"=只有上级可写 */
+    public static String probeWrite(String url, String user, String pass) {
+        if (probe(url, user, pass) == 404) mkdir(url, user, pass);
+        String r = tryPut(url, user, pass);
+        if ("DIR_MISSING".equals(r)) {
+            mkdir(url, user, pass);
+            r = tryPut(url, user, pass);
+        }
+        if (r == null) return null;
+        lastError = r;
+        String parent = parentOf(url);
+        if (parent != null) {
+            String r2 = tryPut(parent, user, pass);
+            if (r2 == null) return "ROOT_ONLY";
+            lastError = r + " ｜ 上级同样失败：" + r2;
+        }
+        return lastError;
     }
 
     /** 建目录；已存在（405/301 等）视为成功 */

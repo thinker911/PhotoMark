@@ -69,9 +69,10 @@ public class AutoBackup {
             try {
                 Backup.exportToFile(c, tmp);
                 String err = WebDav.put(url, user, pass, tmp, name);
-                if (err == null) {
+                final String note = "OK_PARENT".equals(err) ? "（填写的目录不可写，已传到上级目录）" : "";
+                if (err == null || "OK_PARENT".equals(err)) {
                     p.edit().putLong("dav_last", System.currentTimeMillis()).apply();
-                    new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(true, "已上传 " + name); });
+                    new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(true, "已上传 " + name + note); });
                 } else {
                     new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(false, err); });
                 }

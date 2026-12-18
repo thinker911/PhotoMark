@@ -173,11 +173,9 @@ public class AnnoView extends View {
             dotPaint.setColor(0xFF38C6F4);
         }
 
-        // ✕ 角标：包围框上边中间，太靠顶时翻到框内
-        float cx = b.centerX();
-        float cy = b.top - dpx(12);
-        if (cy < dpx(14)) cy = b.top + dpx(12);
-        cx = Math.max(dpx(14), Math.min(r.width() - dpx(14), cx));
+        // ✕ 角标：包围框上边中间，太靠顶或超出图片时一律收回图片内
+        PointF cp = closePos(b, r);
+        float cx = cp.x, cy = cp.y;
         dotPaint.setColor(0xFFFF5D5D);
         c.drawCircle(cx, cy, dpx(12), dotPaint);
         Paint xp = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -187,6 +185,17 @@ public class AnnoView extends View {
         c.drawLine(cx - dpx(4.2f), cy - dpx(4.2f), cx + dpx(4.2f), cy + dpx(4.2f), xp);
         c.drawLine(cx + dpx(4.2f), cy - dpx(4.2f), cx - dpx(4.2f), cy + dpx(4.2f), xp);
         c.restore();
+    }
+
+    /** ✕ 角标位置（图片坐标系），绘制与命中共用 */
+    private PointF closePos(RectF b, RectF r) {
+        float rr = dpx(13);
+        float w = r.width(), h = r.height();
+        float cx = Math.max(rr, Math.min(w - rr, b.centerX()));
+        float cy = b.top - dpx(13);
+        if (cy - rr < 0) cy = Math.min(h - rr, b.top + dpx(13));   // 贴顶/超界翻到框内
+        cy = Math.max(rr, Math.min(h - rr, cy));
+        return new PointF(cx, cy);
     }
 
     private float nx(float x) {
@@ -357,12 +366,8 @@ public class AnnoView extends View {
 
     private boolean hitClose(float x, float y, RectF r) {
         RectF b = selected.bounds(r.width(), r.height());
-        float cx = b.centerX();
-        float cy = b.top - dpx(12);
-        if (cy < dpx(14)) cy = b.top + dpx(12);
-        cx = Math.max(dpx(14), Math.min(r.width() - dpx(14), cx));
-        cx += r.left; cy += r.top;
-        return Math.hypot(x - cx, y - cy) < dpx(20);
+        PointF cp = closePos(b, r);
+        return Math.hypot(x - (cp.x + r.left), y - (cp.y + r.top)) < dpx(20);
     }
 
     private int hitHandle(float x, float y, RectF r) {

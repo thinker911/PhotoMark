@@ -57,8 +57,12 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         for (Store.Photo p : Store.photos()) if (p.id.equals(id)) photo = p;
         if (photo == null) { finish(); return; }
 
-        FrameLayout root = new FrameLayout(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF0C0F14);
+
+        root.addView(buildTopBar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
         view = new AnnoView(this);
         view.listener = this;
@@ -67,18 +71,11 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         try {
             if (photo.anno().exists()) view.setAnnos(Anno.listFromJson(Store.readAll(photo.anno())));
         } catch (Exception ignored) { }
-        root.addView(view, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(view, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        tlp.gravity = Gravity.TOP;
-        root.addView(buildTopBar(), tlp);
-
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.gravity = Gravity.BOTTOM;
-        root.addView(buildBottomBar(), blp);
+        root.addView(buildBottomBar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
         selectTool(getSharedPreferences("pm", MODE_PRIVATE).getInt("tool", 0), false);
@@ -97,7 +94,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        bar.setBackgroundColor(0x8C000000);
+        bar.setBackgroundColor(0xFF0C0F14);
 
         bar.addView(iconBtn(Icons.BACK, 0xFFF2F6F9, this::finish));
 
@@ -142,7 +139,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private View buildBottomBar() {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(0x8C000000);
+        row.setBackgroundColor(0xFF0C0F14);
         row.setPadding(dp(10), dp(10), dp(10), dp(16));
 
         FrameLayout cur = new FrameLayout(this);
@@ -301,19 +298,26 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                     tgt != null ? tgt.line() : defLine, c -> {
                         if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
                         defLine = c;
+                        view.textLine = c;
                         if (tgt != null) { tgt.lineColor = c; view.invalidate(); }
+                        else PmToast.show(this, "已设为新标注默认色");
                     });
             addColorRow(card, "文字",
                     tgt != null ? tgt.textCol() : defText, c -> {
                         if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
                         defText = c;
+                        view.textColor = c;
                         if (tgt != null) { tgt.textColor = c; view.invalidate(); }
+                        else PmToast.show(this, "已设为新标注默认色");
                     });
             addColorRow(card, "背景",
                     tgt != null ? tgt.bg() : defBg, c -> {
                         if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
                         defBg = c;
+                        view.textBg = c;
+                        colorDot.setBackground(dot(c));
                         if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
+                        else PmToast.show(this, "已设为新标注默认色");
                     });
         } else {
             addColorRow(card, "", sel != null && sel.type != Anno.TEXT ? sel.color : color, c -> {

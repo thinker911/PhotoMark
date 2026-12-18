@@ -500,7 +500,7 @@ public class MainActivity extends Activity {
             try {
                 r = Backup.restore(this, src);
                 ok = true;
-                msg = "已恢复 " + r[0] + " 张照片" + (r[1] > 0 ? "、" + r[1] + " 个分组" : "");
+                msg = "已恢复 " + r[0] + " 张照片、" + r[1] + " 个分组";
             } catch (Exception e) {
                 ok = false;
                 msg = "恢复失败：" + e.getMessage();

@@ -37,7 +37,9 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private static final String[] TOOL_NAMES = {"文字标注", "箭头", "尺寸线", "矩形",
             "圆形", "文字", "画笔", "马赛克"};
     private static final int[] PALETTE = {0xFFFFFFFF, 0xFF0C0F14, 0xFF38C6F4, 0xFFFF5D5D,
-            0xFFFFC93C, 0xFF7CF59B, 0xFF8A97A3};
+            0xFFFF8A3D, 0xFFFFC93C, 0xFF7CF59B, 0xFF2ED3B7,
+            0xFF4C8DFF, 0xFFA78BFA, 0xFFFF7AB6, 0xFF8A97A3};
+    private static final int PALETTE_COLS = 6;
     private int defLine = 0xFF0C0F14, defText = 0xFF0C0F14, defBg = 0xFFFFFFFF;
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -392,8 +394,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         dlg.show();
     }
 
-    private void addColorRow(LinearLayout card, String label, int current,
-                             java.util.function.IntConsumer pick) {
+    private void addColorRow(LinearLayout card, String label, final int current,
+                             final java.util.function.IntConsumer pick) {
         if (!label.isEmpty()) {
             TextView t = new TextView(this);
             t.setText(label);
@@ -402,32 +404,40 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             t.setPadding(dp(2), dp(12), 0, dp(8));
             card.addView(t);
         }
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        card.addView(row);
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        card.addView(block);
+
+        final java.util.List<View> cells = new java.util.ArrayList<>();
+        LinearLayout row = null;
         for (int i = 0; i < PALETTE.length; i++) {
+            if (i % PALETTE_COLS == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                block.addView(row);
+            }
             final int col = PALETTE[i];
-            final boolean on = col == current;
             FrameLayout cell = new FrameLayout(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
             cell.setLayoutParams(lp);
-            cell.setBackground(on ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
+            cell.setBackground(col == current ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
                     : round(0x00FFFFFF, dp(10), 0, 0));
             View sw = new View(this);
             sw.setBackground(dot(col));
-            FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(dp(26), dp(26));
+            FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(dp(28), dp(28));
             slp.gravity = Gravity.CENTER;
             cell.addView(sw, slp);
+            final java.util.List<View> all = cells;
             cell.setOnClickListener(v -> {
                 pick.accept(col);
-                for (int k = 0; k < row.getChildCount(); k++) {
-                    boolean sel2 = PALETTE[k] == col;
-                    row.getChildAt(k).setBackground(sel2
+                for (int k = 0; k < all.size(); k++) {
+                    all.get(k).setBackground(PALETTE[k] == col
                             ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
                             : round(0x00FFFFFF, dp(10), 0, 0));
                 }
             });
-            row.addView(cell);
+            cells.add(cell);
+            if (row != null) row.addView(cell, lp);
         }
     }
 

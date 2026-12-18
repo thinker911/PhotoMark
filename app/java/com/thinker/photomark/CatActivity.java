@@ -20,6 +20,7 @@ import java.util.List;
 public class CatActivity extends Activity {
 
     private LinearLayout list;
+    private ScrollView sc;
     private boolean multi;
     private final java.util.Set<String> checked = new java.util.HashSet<>();
     private ImageView topDelete;
@@ -93,7 +94,7 @@ public class CatActivity extends Activity {
         top.addView(topDelete);
         root.addView(top);
 
-        ScrollView sc = new ScrollView(this);
+        sc = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(14), dp(2), dp(14), dp(20));
@@ -200,12 +201,15 @@ public class CatActivity extends Activity {
         }
     }
 
-    /** 只有左侧手柄能拖动排序：视图跟着数据一起换位，贴手不跳 */
+    /** 只有左侧手柄能拖动排序：按下时拍一次行位置快照，拖动全程只跟快照比，可连续跨多格 */
     private void attachDrag(final Row r) {
         r.handle.setOnTouchListener(new View.OnTouchListener() {
             float grabDy;      // 按下时手指在这一行内的偏移
             int listTopY;
             float wantTop;     // 手指期望这一行的顶部位置（列表内坐标）
+            int slotH;         // 行高 + 间距
+            int firstTop;      // 第一行的顶部
+            int count;         // 行数
 
             private void syncListTop() {
                 int[] loc = new int[2];
@@ -218,6 +222,16 @@ public class CatActivity extends Activity {
                 try { r.view.setTranslationY(wantTop - r.view.getTop()); } catch (Exception ignored) { }
             }
 
+            /** 手指贴近上下边缘时自动滚动，分组多了也能拖到看不见的位置 */
+            private void autoScroll(float rawY) {
+                if (sc == null) return;
+                int[] loc = new int[2];
+                sc.getLocationOnScreen(loc);
+                float top = loc[1], bottom = loc[1] + sc.getHeight(), edge = dp(56);
+                if (rawY < top + edge) sc.scrollBy(0, -dp(10));
+                else if (rawY > bottom - edge) sc.scrollBy(0, dp(10));
+            }
+
             public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN: {
@@ -227,6 +241,10 @@ public class CatActivity extends Activity {
                         grabDy = e.getRawY() - loc[1];
                         syncListTop();
                         wantTop = r.view.getTop();
+                        count = rows.size();
+                        firstTop = rows.get(0).view.getTop();
+                        if (count > 1) slotH = rows.get(1).view.getTop() - firstTop;
+                        if (slotH <= 0) slotH = r.view.getHeight() + dp(8);
                         r.view.setElevation(dp(10));
                         r.view.setAlpha(0.97f);
                         r.view.setTranslationZ(dp(4));
@@ -235,18 +253,18 @@ public class CatActivity extends Activity {
                     }
                     case MotionEvent.ACTION_MOVE: {
                         try {
+                            autoScroll(e.getRawY());
                             syncListTop();
                             float finger = e.getRawY() - listTopY;
                             wantTop = finger - grabDy;
                             float center = wantTop + r.view.getHeight() / 2f;
+                            // 目标槽位：按固定槽位中心统计，手指跨几格就落几格
                             int to = 0;
-                            for (int k = 0; k < rows.size(); k++) {
-                                Row other = rows.get(k);
-                                if (other == r) continue;
-                                View cv = other.view;
-                                float mid = cv.getTop() + cv.getTranslationY() + cv.getHeight() / 2f;
+                            for (int k = 0; k < count; k++) {
+                                float mid = firstTop + k * slotH + slotH / 2f;
                                 if (center > mid) to++;
                             }
+                            to = Math.max(0, Math.min(count - 1, to));
                             int from = rows.indexOf(r);
                             if (to != from && moveRow(from, to)) {
                                 list.post(this::anchor);

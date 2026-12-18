@@ -1140,6 +1140,7 @@ public class MainActivity extends Activity {
         t.setText(text);
         t.setTextSize(13);
         t.setSingleLine();
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setMaxWidth(dp(156));
         t.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

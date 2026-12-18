@@ -236,11 +236,14 @@ public class Anno {
         float qx = x1 * w, qy = y1 * h, bx = x2 * w, by = y2 * h;
         switch (type) {
             case ARROW:
-                c.drawLine(qx, qy, bx, by, p);
-                head(c, p, qx, qy, bx, by);
+                shaft(c, p, qx, qy, bx, by);
                 break;
             case DIM: {
-                c.drawLine(qx, qy, bx, by, p);
+                // 两头带箭头：线身两端都收进三角
+                float ang = (float) Math.atan2(by - qy, bx - qx);
+                float back = headLen(p) * 0.78f;
+                c.drawLine(qx + back * (float) Math.cos(ang), qy + back * (float) Math.sin(ang),
+                        bx - back * (float) Math.cos(ang), by - back * (float) Math.sin(ang), p);
                 head(c, p, bx, by, qx, qy);
                 head(c, p, qx, qy, bx, by);
                 drawLabel(c, p, qx, qy, bx, by, w, h);
@@ -271,18 +274,33 @@ public class Anno {
         }
     }
 
+    /** 箭头长度：5.2×线宽，细线时给个下限免得缩成一点 */
+    private float headLen(Paint p) { return Math.max(p.getStrokeWidth() * 5.2f, p.getStrokeWidth() * 3f + 4f); }
+
+    /** 直边实心三角箭头；线身由 shaft() 画，收到三角底边里侧，避免尖端糊住 */
     private void head(Canvas c, Paint p, float fx, float fy, float tx, float ty) {
         float ang = (float) Math.atan2(ty - fy, tx - fx);
-        float len = p.getStrokeWidth() * 4.2f;
-        float spread = (float) Math.toRadians(26);
+        float len = headLen(p);
+        float hw = len * 0.40f;
+        float nx = (float) -Math.sin(ang), ny = (float) Math.cos(ang);
+        float bx = tx - len * (float) Math.cos(ang), by = ty - len * (float) Math.sin(ang);
         Path pa = new Path();
         pa.moveTo(tx, ty);
-        pa.lineTo(tx - len * (float) Math.cos(ang - spread), ty - len * (float) Math.sin(ang - spread));
-        pa.lineTo(tx - len * (float) Math.cos(ang + spread), ty - len * (float) Math.sin(ang + spread));
+        pa.lineTo(bx + hw * nx, by + hw * ny);
+        pa.lineTo(bx - hw * nx, by - hw * ny);
         pa.close();
         Paint f = new Paint(p);
         f.setStyle(Paint.Style.FILL);
         c.drawPath(pa, f);
+    }
+
+    /** 线身：从起点画到离尖端 0.78 个箭头长度处（探进三角 0.22），再画箭头 */
+    private void shaft(Canvas c, Paint p, float fx, float fy, float tx, float ty) {
+        float ang = (float) Math.atan2(ty - fy, tx - fx);
+        float back = headLen(p) * 0.78f;
+        float ex = tx - back * (float) Math.cos(ang), ey = ty - back * (float) Math.sin(ang);
+        c.drawLine(fx, fy, ex, ey, p);
+        head(c, p, fx, fy, tx, ty);
     }
 
     private void drawLabel(Canvas c, Paint p, float ax, float ay, float bx, float by, float w, float h) {
@@ -339,8 +357,7 @@ public class Anno {
             }
             ey = Math.max(r.top, Math.min(r.bottom, ey));
             ex = Math.max(r.left, Math.min(r.right, ex));
-            c.drawLine(ex, ey, tx, ty, s);
-            head(c, s, ex, ey, tx, ty);
+            shaft(c, s, ex, ey, tx, ty);
         }
 
         if (box) {

@@ -40,7 +40,8 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
-    private final int REQ_CAMERA = 101, REQ_PICK = 102, REQ_MEDIA_PERM = 103;
+    private final int REQ_CAMERA = 101, REQ_PICK = 102, REQ_MEDIA_PERM = 103, REQ_CONFIRM = 104;
+    private Store.Photo pendingConfirm;
     private File pendingFile;
     private android.net.Uri pendingMediaUri;
     private String filter = "";          // 空=全部，__none=未分组，否则=分组 id
@@ -472,6 +473,7 @@ public class MainActivity extends Activity {
 
     private void gettingShotDone() {
         grabbing = false;
+        pendingShootAt = 0;
         getSharedPreferences("pm", MODE_PRIVATE).edit().remove("pending_shoot_at").apply();
     }
 
@@ -540,7 +542,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 gettingShotDone();
                 if (fp == null) { PmToast.show(this, "导入失败：" + fe); return; }
-                openEditor(fp);
+                pendingConfirm = fp;
+                Intent c = new Intent(this, ConfirmActivity.class);
+                c.putExtra(ConfirmActivity.EXTRA_PATH, fp.file().getAbsolutePath());
+                startActivityForResult(c, REQ_CONFIRM);
                 reload();
             });
         }).start();
@@ -646,6 +651,17 @@ public class MainActivity extends Activity {
             }
             reload();
             return;
+        } else if (req == REQ_CONFIRM) {
+            final Store.Photo pc = pendingConfirm;
+            pendingConfirm = null;
+            if (pc == null) return;
+            if (res == RESULT_OK) {
+                openEditor(pc);
+            } else {
+                Store.deletePhoto(pc);
+                reload();
+                takePhoto();     // 重拍：直接再开一次相机
+            }
         } else if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) {
             try {
                 File tmp = new File(getCacheDir(), "imp.jpg");

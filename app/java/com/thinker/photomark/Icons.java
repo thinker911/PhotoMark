@@ -12,7 +12,7 @@ public class Icons {
     public static final int CAMERA = 0, GALLERY = 1, BACK = 2, UNDO = 3, REDO = 4,
             SAVE = 5, TRASH = 6, MORE = 7, SEARCH = 8, GRID = 9,
             T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
-            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20;
+            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21;
 
     public static Bitmap make(Context c, int type, int color, int sizePx) {
         int s = sizePx;
@@ -145,6 +145,11 @@ public class Icons {
                 cv.drawLine(18 * u, 7.7f * u, 15.8f * u, 5.5f * u, p);
                 cv.drawLine(15.8f * u, 5.5f * u, 5.3f * u, 16 * u, p);
                 cv.drawLine(5.3f * u, 16 * u, 5 * u, 19 * u, p);
+                break;
+            case DRAG:
+                cv.drawLine(7 * u, 8 * u, 17 * u, 8 * u, p);
+                cv.drawLine(7 * u, 12 * u, 17 * u, 12 * u, p);
+                cv.drawLine(7 * u, 16 * u, 17 * u, 16 * u, p);
                 break;
             case CHECK:
                 cv.drawLine(5 * u, 12.5f * u, 10 * u, 17.5f * u, p);

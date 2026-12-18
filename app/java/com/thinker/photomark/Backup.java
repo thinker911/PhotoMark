@@ -18,10 +18,24 @@ import java.util.zip.ZipOutputStream;
 public class Backup {
 
     public static void export(Context ctx, Uri dest) throws Exception {
+        try (OutputStream os = ctx.getContentResolver().openOutputStream(dest)) {
+            zipAll(ctx, os);
+        }
+    }
+
+    /** 打包到本地文件，供 WebDAV 上传使用 */
+    public static void exportToFile(Context ctx, File out) throws Exception {
+        File p = out.getParentFile();
+        if (p != null && !p.exists()) p.mkdirs();
+        try (OutputStream os = new FileOutputStream(out)) {
+            zipAll(ctx, os);
+        }
+    }
+
+    private static void zipAll(Context ctx, OutputStream os) throws Exception {
         Store.init(ctx);
         File root = new File(ctx.getFilesDir(), "pm");
-        try (OutputStream os = ctx.getContentResolver().openOutputStream(dest);
-             ZipOutputStream zos = new ZipOutputStream(os)) {
+        try (ZipOutputStream zos = new ZipOutputStream(os)) {
             JSONObject mf = new JSONObject();
             mf.put("app", "PhotoMark");
             mf.put("version", 1);

@@ -1,0 +1,126 @@
+package com.thinker.photomark;
+
+import android.util.Base64;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** 极简 WebDAV 客户端：PROPFIND 列表 + PUT 上传，只用 HttpURLConnection */
+public class WebDav {
+
+    public static class Item {
+        public String name;
+        public long size;
+        public String date;
+    }
+
+    private static String auth(String user, String pass) {
+        return "Basic " + Base64.encodeToString((user + ":" + pass).getBytes(), Base64.NO_WRAP);
+    }
+
+    private static String join(String base, String name) {
+        if (!base.endsWith("/")) base = base + "/";
+        return base + name;
+    }
+
+    /** 列目录；返回 null 表示失败 */
+    public static List<Item> list(String url, String user, String pass) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url.endsWith("/") ? url : url + "/").openConnection();
+            c.setRequestMethod("PROPFIND");
+            c.setRequestProperty("Authorization", auth(user, pass));
+            c.setRequestProperty("Depth", "1");
+            c.setRequestProperty("Content-Type", "application/xml; charset=utf-8");
+            c.setDoOutput(true);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            String body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
+                    + "<d:displayname/><d:getcontentlength/><d:getlastmodified/>"
+                    + "</d:prop></d:propfind>";
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(body.getBytes("UTF-8"));
+            }
+            int code = c.getResponseCode();
+            if (code != 207 && code != 200) return null;
+            StringBuilder sb = new StringBuilder();
+            try (InputStream in = c.getInputStream()) {
+                byte[] b = new byte[8192];
+                int r;
+                while ((r = in.read(b)) > 0) sb.append(new String(b, 0, r, "UTF-8"));
+            }
+            return parse(sb.toString());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static List<Item> parse(String xml) {
+        List<Item> out = new ArrayList<>();
+        Pattern resp = Pattern.compile("<[^>]*:?response[^>]*>([\\s\\S]*?)</[^>]*:?response>",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = resp.matcher(xml);
+        while (m.find()) {
+            String blk = m.group(1);
+            String href = first(blk, "href");
+            if (href == null) continue;
+            href = href.trim();
+            if (href.endsWith("/")) continue;                       // 目录
+            String name = href.substring(href.lastIndexOf('/') + 1);
+            if (!name.toLowerCase().endsWith(".pmbak")) continue;
+            Item it = new Item();
+            it.name = java.net.URLDecoder.decode(name);
+            String len = first(blk, "getcontentlength");
+            try { it.size = len == null ? 0 : Long.parseLong(len.trim()); } catch (Exception ignored) { }
+            it.date = first(blk, "getlastmodified");
+            out.add(it);
+        }
+        java.util.Collections.sort(out, (a, b) -> b.name.compareTo(a.name));
+        return out;
+    }
+
+    private static String first(String s, String tag) {
+        Matcher m = Pattern.compile("<[^>]*:?" + tag + "[^>]*>([\\s\\S]*?)</[^>]*:?" + tag + ">",
+                Pattern.CASE_INSENSITIVE).matcher(s);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** 上传文件；返回 null 表示成功，否则为错误描述 */
+    public static String put(String url, String user, String pass, File file, String remoteName) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(join(url, remoteName)).openConnection();
+            c.setRequestMethod("PUT");
+            c.setRequestProperty("Authorization", auth(user, pass));
+            c.setRequestProperty("Content-Type", "application/octet-stream");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(file.length());
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            try (OutputStream os = c.getOutputStream();
+                 FileInputStream in = new FileInputStream(file)) {
+                byte[] buf = new byte[64 * 1024];
+                int r;
+                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+            }
+            int code = c.getResponseCode();
+            if (code >= 200 && code < 300) return null;
+            return "服务器返回 " + code;
+        } catch (Exception e) {
+            return "上传失败：" + e.getMessage();
+        }
+    }
+
+    /** 测速；返回毫秒或 -1 */
+    public static long ping(String url, String user, String pass) {
+        long t0 = System.currentTimeMillis();
+        List<Item> l = list(url, user, pass);
+        return l == null ? -1 : System.currentTimeMillis() - t0;
+    }
+}

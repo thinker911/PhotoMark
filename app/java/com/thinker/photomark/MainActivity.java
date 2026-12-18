@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         reload();
+        AutoBackup.checkOnOpen(this, this::reload);
     }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }

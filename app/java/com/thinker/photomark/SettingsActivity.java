@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,11 +42,9 @@ public class SettingsActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(12), dp(14), dp(12), dp(8));
-        TextView back = new TextView(this);
-        back.setText("←");
-        back.setTextSize(18);
-        back.setTextColor(0xFFF2F6F9);
-        back.setPadding(dp(8), dp(6), dp(14), dp(6));
+        ImageView back = new ImageView(this);
+        back.setImageBitmap(Icons.make(this, Icons.BACK, 0xFFF2F6F9, dp(22)));
+        back.setPadding(dp(6), dp(6), dp(14), dp(6));
         back.setOnClickListener(v -> finish());
         top.addView(back);
         TextView title = new TextView(this);
@@ -76,14 +75,111 @@ public class SettingsActivity extends Activity {
         row(box, "账号", sp.getString("dav_user", "未设置"), v -> editText("dav_user", "账号", ""));
         row(box, "密码", sp.getString("dav_pass", "").isEmpty() ? "未设置" : "已设置", v -> editText("dav_pass", "密码", ""));
         row(box, "测试连接", "点击测试", v -> testDav());
+        row(box, "立即备份", lastText(), v -> backupNow());
+
+        box.addView(section("最近备份"));
+        backupBox = new LinearLayout(this);
+        backupBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(backupBox);
+        loadBackups();
 
         box.addView(section("关于"));
-        row(box, "版本", "1.0.0", null);
+        row(box, "版本", "1.0.2", null);
         row(box, "应用", "PhotoMark · 拍照标注", null);
 
         sc.addView(box);
         root.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
+    }
+
+    private LinearLayout backupBox;
+    private java.util.List<WebDav.Item> allBackups = new java.util.ArrayList<>();
+
+    private String lastText() {
+        long t = sp.getLong("dav_last", 0);
+        if (t == 0) return "还没备份过";
+        return new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
+                .format(new java.util.Date(t)) + " 备份过";
+    }
+
+    private void backupNow() {
+        Toast.makeText(this, "正在打包上传…", Toast.LENGTH_SHORT).show();
+        AutoBackup.run(this, (ok, msg) -> {
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            if (ok) { recreate(); }
+        });
+    }
+
+    private void loadBackups() {
+        backupBox.removeAllViews();
+        TextView loading = new TextView(this);
+        loading.setText("读取中…");
+        loading.setTextColor(0xFF5C6B78);
+        loading.setTextSize(12);
+        loading.setPadding(dp(4), dp(6), dp(4), dp(6));
+        backupBox.addView(loading);
+
+        AutoBackup.list(this, items -> {
+            backupBox.removeAllViews();
+            if (items == null) { addHint("未连接或读取失败，先填好服务器地址再试"); return; }
+            if (items.isEmpty()) { addHint("服务器上还没有备份文件"); return; }
+            allBackups = items;
+            int n = Math.min(10, items.size());
+            for (int i = 0; i < n; i++) addBackupRow(items.get(i));
+            if (items.size() > 10) {
+                TextView more = new TextView(this);
+                more.setText("查看更多（共 " + items.size() + " 份）");
+                more.setTextColor(0xFF38C6F4);
+                more.setTextSize(13);
+                more.setGravity(Gravity.CENTER);
+                more.setPadding(0, dp(10), 0, dp(10));
+                more.setOnClickListener(v -> showAll());
+                backupBox.addView(more);
+            }
+        });
+    }
+
+    private void addHint(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(0xFF5C6B78);
+        t.setTextSize(12);
+        t.setPadding(dp(4), dp(6), dp(4), dp(6));
+        backupBox.addView(t);
+    }
+
+    private void addBackupRow(WebDav.Item it) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(12), dp(14), dp(12));
+        r.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        r.setLayoutParams(lp);
+
+        TextView n = new TextView(this);
+        n.setText(it.name.replace(".pmbak", ""));
+        n.setTextColor(0xFFF2F6F9);
+        n.setTextSize(13);
+        n.setSingleLine();
+        r.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView sz = new TextView(this);
+        sz.setText(it.size > 0 ? (it.size / 1024) + " KB" : "");
+        sz.setTextColor(0xFF8A97A3);
+        sz.setTextSize(12);
+        r.addView(sz);
+        backupBox.addView(r);
+    }
+
+    private void showAll() {
+        String[] names = new String[allBackups.size()];
+        for (int i = 0; i < names.length; i++)
+            names[i] = allBackups.get(i).name.replace(".pmbak", "")
+                    + "   " + (allBackups.get(i).size / 1024) + " KB";
+        new android.app.AlertDialog.Builder(this).setTitle("全部备份（" + names.length + " 份）")
+                .setItems(names, null).setNegativeButton("关闭", null).show();
     }
 
     private String tierName() {
@@ -178,27 +274,11 @@ public class SettingsActivity extends Activity {
         final String url = sp.getString("dav_url", "");
         if (url.isEmpty()) { Toast.makeText(this, "请先填写服务器地址", Toast.LENGTH_SHORT).show(); return; }
         Toast.makeText(this, "正在测试…", Toast.LENGTH_SHORT).show();
+        final String user = sp.getString("dav_user", ""), pass = sp.getString("dav_pass", "");
         new Thread(() -> {
-            String msg;
-            long t0 = System.currentTimeMillis();
-            try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-                        new java.net.URL(url).openConnection();
-                c.setRequestMethod("PROPFIND");
-                String auth = sp.getString("dav_user", "") + ":" + sp.getString("dav_pass", "");
-                c.setRequestProperty("Authorization", "Basic " +
-                        android.util.Base64.encodeToString(auth.getBytes(), android.util.Base64.NO_WRAP));
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
-                int code = c.getResponseCode();
-                long ms = System.currentTimeMillis() - t0;
-                msg = (code == 207 || code == 200 || code == 301 || code == 302)
-                        ? "连接正常 · " + ms + " ms" : "服务器返回 " + code;
-            } catch (Exception e) {
-                msg = "连接失败：" + e.getMessage();
-            }
-            final String m = msg;
-            runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+            long ms = WebDav.ping(url, user, pass);
+            final String msg = ms >= 0 ? "连接正常 · " + ms + " ms" : "连接失败，检查地址/账号/密码";
+            runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
         }).start();
     }
 }

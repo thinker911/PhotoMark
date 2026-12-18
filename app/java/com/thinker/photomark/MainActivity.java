@@ -15,6 +15,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -44,6 +47,10 @@ public class MainActivity extends Activity {
     private LinearLayout chipRow;
     private ImageView gridBtn;
     private LinearLayout root;
+    private LinearLayout searchBox, topBar;
+    private EditText searchField;
+    private LinearLayout suggestPanel;
+    private FrameLayout overlay;
     private View selectBar;
     private final Set<String> selected = new HashSet<>();
     private GridAdapter adapter;
@@ -85,11 +92,12 @@ public class MainActivity extends Activity {
 
         // 顶部：搜索 + 三点
         LinearLayout top = new LinearLayout(this);
+        topBar = top;
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(pad, dp(10), dp(8), dp(6));
 
-        LinearLayout searchBox = new LinearLayout(this);
+        searchBox = new LinearLayout(this);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
         searchBox.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
@@ -99,6 +107,7 @@ public class MainActivity extends Activity {
         ((LinearLayout.LayoutParams) sIcon.getLayoutParams()).leftMargin = dp(13);
 
         EditText search = new EditText(this);
+        searchField = search;
         search.setHint("搜索分组");
         search.setHintTextColor(0xFF7A8794);
         search.setTextColor(0xFFF2F6F9);
@@ -109,7 +118,11 @@ public class MainActivity extends Activity {
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            public void afterTextChanged(Editable s) { query = s.toString().trim(); reload(); }
+            public void afterTextChanged(Editable s) {
+                query = s.toString().trim();
+                reload();
+                showSuggestions(query);
+            }
         });
         searchBox.addView(search, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -183,7 +196,20 @@ public class MainActivity extends Activity {
         });
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        setContentView(root);
+        overlay = new FrameLayout(this);
+        overlay.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        suggestPanel = new LinearLayout(this);
+        suggestPanel.setOrientation(LinearLayout.VERTICAL);
+        suggestPanel.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
+        suggestPanel.setPadding(dp(6), dp(6), dp(6), dp(6));
+        suggestPanel.setVisibility(View.GONE);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                dp(200), ViewGroup.LayoutParams.WRAP_CONTENT);
+        overlay.addView(suggestPanel, plp);
+
+        setContentView(overlay);
     }
 
     private View buildSelectBar() {
@@ -539,6 +565,135 @@ public class MainActivity extends Activity {
         }
         if (adapter != null) adapter.notifyDataSetChanged();
         rebuildChips();
+    }
+
+    // ---------- 搜索建议 ----------
+    private void showSuggestions(String q) {
+        if (suggestPanel == null) return;
+        if (q.isEmpty()) { suggestPanel.setVisibility(View.GONE); return; }
+
+        final String lq = q.toLowerCase();
+        List<Store.Group> gs = Store.groups();
+        List<String> ids = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        ids.add("__all");    names.add("全部");
+        ids.add("__none");   names.add("未分组");
+        for (Store.Group g : gs) { ids.add(g.id); names.add(g.name); }
+
+        // 照片数
+        List<Store.Photo> all = Store.photos();
+        int[] cnt = new int[ids.size()];
+        for (Store.Photo p : all) {
+            for (int i = 2; i < ids.size(); i++) if (ids.get(i).equals(p.groupId)) cnt[i]++;
+            cnt[1] += p.groupId.isEmpty() ? 1 : 0;
+        }
+        cnt[0] = all.size();
+
+        // 排序：精准优先 → 名称短优先 → 照片多优先
+        List<Integer> hits = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            String n = names.get(i).toLowerCase();
+            if (n.equals(lq) || n.contains(lq)) hits.add(i);
+        }
+        hits.sort((a, b2) -> {
+            boolean ea = names.get(a).toLowerCase().equals(lq);
+            boolean eb = names.get(b2).toLowerCase().equals(lq);
+            if (ea != eb) return ea ? -1 : 1;
+            if (names.get(a).length() != names.get(b2).length())
+                return names.get(a).length() - names.get(b2).length();
+            return cnt[b2] - cnt[a];
+        });
+
+        suggestPanel.removeAllViews();
+        if (hits.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("没有匹配的分组");
+            t.setTextColor(0xFF8A97A3);
+            t.setTextSize(13);
+            t.setPadding(dp(12), dp(12), dp(12), dp(12));
+            suggestPanel.addView(t);
+        } else {
+            int n = Math.min(6, hits.size());
+            for (int k = 0; k < n; k++) {
+                final int idx = hits.get(k);
+                boolean exact = names.get(idx).toLowerCase().equals(lq);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(11), dp(10), dp(11));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0x00000000);
+                bg.setCornerRadius(dp(10));
+                row.setBackground(bg);
+
+                TextView nm = new TextView(this);
+                String full = names.get(idx);
+                int at = full.toLowerCase().indexOf(lq);
+                if (at >= 0) {
+                    SpannableString sp = new SpannableString(full);
+                    sp.setSpan(new ForegroundColorSpan(0xFF38C6F4), at, at + lq.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    nm.setText(sp);
+                } else {
+                    nm.setText(full);
+                }
+                nm.setTextColor(0xFFF2F6F9);
+                nm.setTextSize(14);
+                nm.setSingleLine();
+                row.addView(nm, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+                TextView tag = new TextView(this);
+                tag.setText(exact ? "精准" : "模糊");
+                tag.setTextSize(10);
+                tag.setTextColor(exact ? 0xFF38C6F4 : 0xFF8A97A3);
+                tag.setBackground(round(exact ? 0x1F38C6F4 : 0x00000000, dp(6), 0, 0));
+                tag.setPadding(dp(6), dp(2), dp(6), dp(2));
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tlp.rightMargin = dp(8);
+                row.addView(tag, tlp);
+
+                TextView c = new TextView(this);
+                c.setText(cnt[idx] + " 张");
+                c.setTextColor(0xFF5C6B78);
+                c.setTextSize(11);
+                row.addView(c);
+
+                final int fi = idx;
+                row.setOnClickListener(v -> jumpToGroup(ids.get(fi)));
+                suggestPanel.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
+
+        // 贴住搜索框下沿
+        suggestPanel.setVisibility(View.VISIBLE);
+        suggestPanel.post(() -> {
+            if (searchBox == null || topBar == null) return;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) suggestPanel.getLayoutParams();
+            lp.width = searchBox.getWidth();
+            lp.leftMargin = searchBox.getLeft();
+            lp.topMargin = topBar.getBottom() + dp(2);
+            suggestPanel.setLayoutParams(lp);
+        });
+    }
+
+    private void jumpToGroup(String id) {
+        filter = id.equals("__all") ? "" : id;
+        query = "";
+        if (searchField != null) {
+            searchField.setText("");
+            searchField.clearFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                            getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(searchField.getWindowToken(), 0);
+        }
+        if (suggestPanel != null) suggestPanel.setVisibility(View.GONE);
+        selected.clear();
+        reload();
+        if (grid != null) grid.setSelection(0);
     }
 
     private String groupName(String id) {

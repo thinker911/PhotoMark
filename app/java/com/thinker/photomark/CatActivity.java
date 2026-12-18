@@ -43,6 +43,13 @@ public class CatActivity extends Activity {
         return g;
     }
 
+    /** 批量删除图标：有勾选实红，无勾选浅红 */
+    private void syncTopDelete() {
+        if (topDelete == null) return;
+        topDelete.setImageBitmap(Icons.make(this, Icons.TRASH,
+                checked.isEmpty() ? 0x8CFF5D5D : 0xFFFF5D5D, dp(21)));
+    }
+
     private ImageView topIcon(int icon, Runnable r) {
         ImageView iv = new ImageView(this);
         iv.setImageBitmap(Icons.make(this, icon, 0xFFF2F6F9, dp(21)));
@@ -79,7 +86,10 @@ public class CatActivity extends Activity {
 
         top.addView(topIcon(Icons.PLUS, this::promptNew));
         top.addView(topIcon(Icons.CHECK, () -> { multi = !multi; if (!multi) checked.clear(); render(); }));
-        topDelete = topIcon(Icons.TRASH, this::batchDelete);
+        topDelete = new ImageView(this);
+        topDelete.setPadding(dp(9), dp(9), dp(9), dp(9));
+        topDelete.setOnClickListener(v -> batchDelete());
+        syncTopDelete();
         top.addView(topDelete);
         root.addView(top);
 
@@ -99,7 +109,7 @@ public class CatActivity extends Activity {
         rows.clear();
         order.clear();
         order.addAll(Store.groups());
-        topDelete.setAlpha(multi && !checked.isEmpty() ? 1f : 0.35f);
+        syncTopDelete();
 
         if (order.isEmpty()) {
             TextView empty = new TextView(this);
@@ -162,7 +172,7 @@ public class CatActivity extends Activity {
             row.addView(pencil);
 
             ImageView del = new ImageView(this);
-            del.setImageBitmap(Icons.make(this, Icons.TRASH, 0xFF8A97A3, dp(18)));
+            del.setImageBitmap(Icons.make(this, Icons.TRASH, 0xFFFF5D5D, dp(18)));
             del.setPadding(dp(6), 0, dp(4), 0);
             del.setOnClickListener(v -> confirmDelete(order.get(r.slot)));
             row.addView(del);
@@ -190,42 +200,57 @@ public class CatActivity extends Activity {
         }
     }
 
-    /** 只有左侧手柄能拖动排序 */
+    /** 只有左侧手柄能拖动排序：视图跟着数据一起换位，贴手不跳 */
     private void attachDrag(final Row r) {
         r.handle.setOnTouchListener(new View.OnTouchListener() {
-            float startY;
-            float pitch;
+            float grabDy;        // 按下时手指在这一行内的偏移
+            int listTopY;
+
+            private void syncListTop() {
+                int[] loc = new int[2];
+                list.getLocationOnScreen(loc);
+                listTopY = loc[1];
+            }
 
             public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_DOWN: {
                         if (multi || rows.size() < 2) return false;
-                        startY = e.getRawY();
-                        pitch = r.view.getHeight() + dp(8);
-                        r.view.setElevation(dp(8));
-                        r.view.setAlpha(0.96f);
-                        r.view.getParent().requestDisallowInterceptTouchEvent(true);
+                        int[] loc = new int[2];
+                        r.view.getLocationOnScreen(loc);
+                        grabDy = e.getRawY() - loc[1];
+                        syncListTop();
+                        r.view.setElevation(dp(10));
+                        r.view.setAlpha(0.97f);
+                        r.view.setTranslationZ(dp(4));
+                        list.requestDisallowInterceptTouchEvent(true);
                         return true;
+                    }
                     case MotionEvent.ACTION_MOVE: {
-                        float dy = e.getRawY() - startY;
-                        r.view.setTranslationY(dy);
-                        int shift = Math.round(dy / pitch);
-                        int target = Math.max(0, Math.min(order.size() - 1, r.slot + shift));
-                        if (target != r.slot) {
-                            Store.Group moved = order.remove(r.slot);
-                            order.add(target, moved);
-                            startY = e.getRawY();
-                            r.view.setTranslationY(0);
-                            bindAll();
+                        syncListTop();
+                        float finger = e.getRawY() - listTopY;
+                        float wantTop = finger - grabDy;
+                        // 目标位置：越过其它行中线就换过去
+                        float center = wantTop + r.view.getHeight() / 2f;
+                        int to = 0;
+                        for (int i = 0; i < rows.size(); i++) {
+                            Row other = rows.get(i);
+                            if (other == r) continue;
+                            View cv = other.view;
+                            if (center > cv.getTop() + cv.getHeight() / 2f) to++;
                         }
+                        int from = rows.indexOf(r);
+                        if (to != from) moveRow(from, to);
+                        // 换位后按新的实际位置重新补偿，视觉上始终贴着手指
+                        r.view.setTranslationY(wantTop - r.view.getTop());
                         return true;
                     }
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL: {
                         r.view.setTranslationY(0);
                         r.view.setElevation(0);
+                        r.view.setTranslationZ(0);
                         r.view.setAlpha(1f);
-                        // 落位后把顺序写回存储
                         List<Store.Group> saved = new ArrayList<>(order);
                         for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;
                         Store.saveGroups(saved);
@@ -235,6 +260,18 @@ public class CatActivity extends Activity {
                 return false;
             }
         });
+    }
+
+    /** 数据与视图同时换位，slot 重新编号 */
+    private void moveRow(int from, int to) {
+        if (from == to || from < 0 || to < 0 || from >= rows.size() || to >= rows.size()) return;
+        Row row = rows.remove(from);
+        Store.Group g = order.remove(from);
+        rows.add(to, row);
+        order.add(to, g);
+        list.removeView(row.view);
+        list.addView(row.view, to);
+        for (int i = 0; i < rows.size(); i++) rows.get(i).slot = i;
     }
 
     private void promptNew() {

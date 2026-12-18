@@ -256,7 +256,6 @@ public class CatActivity extends Activity {
                         r.view.setElevation(dp(10));
                         r.view.setAlpha(0.97f);
                         r.view.setTranslationZ(dp(4));
-                        r.view.bringToFront();
                         list.requestDisallowInterceptTouchEvent(true);
                         return true;
                     }
@@ -280,9 +279,7 @@ public class CatActivity extends Activity {
                                 for (int i = 0; i < rows.size(); i++) rows.get(i).slot = i;
                             }
                             layoutRows();
-                        } catch (Exception ex) {
-                            render();
-                        }
+                        } catch (Exception ignored) { }
                         return true;
                     }
                     case MotionEvent.ACTION_UP:
@@ -291,9 +288,11 @@ public class CatActivity extends Activity {
                         r.view.setTranslationZ(0);
                         r.view.setAlpha(1f);
                         for (Row x : rows) x.view.setTranslationY(0);
-                        List<Store.Group> saved = new ArrayList<>(order);
-                        for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;
-                        Store.saveGroups(saved);
+                        try {
+                            List<Store.Group> saved = new ArrayList<>(order);
+                            for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;
+                            Store.saveGroups(saved);
+                        } catch (Exception ignored) { }
                         render();
                         return true;
                     }

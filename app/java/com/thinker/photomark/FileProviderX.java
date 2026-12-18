@@ -26,7 +26,24 @@ public class FileProviderX extends android.content.ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         File f = resolve(uri);
-        if (f == null) throw new FileNotFoundException();
+        if (f == null) throw new FileNotFoundException("bad uri");
+        File parent = f.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        boolean write = mode != null && mode.contains("w");
+        if (write) {
+            // 相机常用 "w"/"rw"，不带 CREATE；文件不存在会直接抛异常，导致相机写入失败
+            try { if (!f.exists()) f.createNewFile(); } catch (Exception ignored) { }
+            int m = ParcelFileDescriptor.MODE_CREATE;
+            if (mode.contains("r") && mode.contains("w")) m |= ParcelFileDescriptor.MODE_READ_WRITE;
+            else m |= ParcelFileDescriptor.MODE_WRITE_ONLY;
+            if (mode.contains("t")) m |= ParcelFileDescriptor.MODE_TRUNCATE;
+            else m |= ParcelFileDescriptor.MODE_TRUNCATE;
+            try {
+                return ParcelFileDescriptor.open(f, m);
+            } catch (Exception e) {
+                return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode));
+            }
+        }
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode));
     }
 

@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
 
     private final int REQ_CAMERA = 101, REQ_PICK = 102;
     private File pendingFile;
+    private android.net.Uri pendingMediaUri;
     private String filter = "";          // 空=全部，__none=未分组，否则=分组 id
     private String query = "";
     private GridView grid;
@@ -355,10 +356,14 @@ public class MainActivity extends Activity {
 
     private void takePhoto() {
         try {
-            pendingFile = new File(Store.dirPhotos2(), "cap_" + System.currentTimeMillis() + ".jpg");
+            long ts = System.currentTimeMillis();
+            pendingFile = new File(Store.dirPhotos2(), "cap_" + ts + ".jpg");
             getSharedPreferences("pm", MODE_PRIVATE).edit()
                     .putString("cap_path", pendingFile.getAbsolutePath()).apply();
-            Uri out = FileProviderX.uriFor(pendingFile);
+
+            // 1) 先用系统媒体库的 Uri 交给相机（兼容性最好），2) 失败再退回 App 内 provider
+            Uri out = mediaCaptureUri(ts);
+            if (out == null) out = FileProviderX.uriFor(pendingFile);
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             i.putExtra(MediaStore.EXTRA_OUTPUT, out);
             i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -366,6 +371,58 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             toast("无法启动相机：" + e.getMessage());
         }
+    }
+
+    /** 在媒体库里预建一条图片记录，作为相机写入目标；不支持时返回 null */
+    private Uri mediaCaptureUri(long ts) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return null;
+        try {
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME, "cap_" + ts + ".jpg");
+            cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            cv.put(MediaStore.Images.Media.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_PICTURES + "/PhotoMark");
+            cv.put(MediaStore.Images.Media.IS_PENDING, 1);
+            Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+            if (u == null) return null;
+            pendingMediaUri = u;
+            getSharedPreferences("pm", MODE_PRIVATE).edit()
+                    .putString("cap_uri", u.toString())
+                    .putLong("cap_ts", ts).apply();
+            return u;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 把相机写进媒体库的那张图复制到 App 目录，并删掉媒体库里的临时记录 */
+    private File copyCapture() {
+        if (pendingMediaUri == null) {
+            String u = getSharedPreferences("pm", MODE_PRIVATE).getString("cap_uri", "");
+            if (!u.isEmpty()) pendingMediaUri = Uri.parse(u);
+        }
+        if (pendingMediaUri == null) return null;
+        File dst = new File(Store.dirPhotos2(), "cap_" + System.currentTimeMillis() + ".jpg");
+        boolean ok = false;
+        try (java.io.InputStream in = getContentResolver().openInputStream(pendingMediaUri);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+            if (in != null) {
+                byte[] buf = new byte[64 * 1024];
+                int r;
+                while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+                ok = dst.length() > 0;
+            }
+        } catch (Exception ignored) { }
+        try {
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(MediaStore.Images.Media.IS_PENDING, 0);
+            getContentResolver().update(pendingMediaUri, cv, null, null);
+            getContentResolver().delete(pendingMediaUri, null, null);
+        } catch (Exception ignored) { }
+        pendingMediaUri = null;
+        getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_uri").apply();
+        if (!ok) { dst.delete(); return null; }
+        return dst;
     }
 
     private void pickPhoto() {
@@ -380,7 +437,9 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REQ_CAMERA) {
             // 以文件为准：部分 ROM 的相机确认后回传的 resultCode 不是 RESULT_OK
-            File f = pendingCaptureFile();
+            File f = copyCapture();
+            if (f == null || !f.exists() || f.length() == 0) f = pendingCaptureFile();
+            if (f == null || !f.exists() || f.length() == 0) f = copyReturnedUri(data);
             if (f == null || !f.exists() || f.length() == 0) {
                 toast(res == RESULT_OK ? "相机没有写入图片（0 字节），请重试" : "已取消拍照");
             } else {
@@ -536,6 +595,26 @@ public class MainActivity extends Activity {
 
     private void toast(String s) { PmToast.show(this, s); }
 
+    /** 相机没写进我们给的文件时，把它返回的 Uri 复制进来 */
+    private File copyReturnedUri(Intent data) {
+        if (data == null) return null;
+        Uri src = data.getData();
+        if (src == null) return null;
+        File dst = new File(Store.dirPhotos2(), "cap_" + System.currentTimeMillis() + ".jpg");
+        try (java.io.InputStream in = getContentResolver().openInputStream(src);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+            if (in == null) return null;
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+            if (dst.length() == 0) { dst.delete(); return null; }
+            return dst;
+        } catch (Exception e) {
+            if (dst.exists()) dst.delete();
+            return null;
+        }
+    }
+
     /** 找到相机待写入的文件：字段 → 偏好 → 最近 10 分钟内的 cap_*.jpg */
     private File pendingCaptureFile() {
         if (pendingFile != null && pendingFile.exists() && pendingFile.length() > 0) return pendingFile;
@@ -560,7 +639,15 @@ public class MainActivity extends Activity {
 
     /** Activity 被系统回收后回来，把相机拍的图补收进库并进编辑页 */
     private void recoverCaptureIfAny() {
-        File f = pendingCaptureFile();
+        // 只在拍照后 10 分钟内补收，避免把很久以前的残留当新照片
+        long ts = getSharedPreferences("pm", MODE_PRIVATE).getLong("cap_ts", 0);
+        if (ts == 0 || System.currentTimeMillis() - ts > 10 * 60 * 1000L) {
+            getSharedPreferences("pm", MODE_PRIVATE).edit()
+                    .remove("cap_uri").remove("cap_path").apply();
+            return;
+        }
+        File f = copyCapture();
+        if (f == null || !f.exists() || f.length() == 0) f = pendingCaptureFile();
         if (f == null) return;
         try {
             Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);

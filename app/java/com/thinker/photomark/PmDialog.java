@@ -1,0 +1,235 @@
+package com.thinker.photomark;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** 统一弹窗：深色卡片、圆角 18、按钮「取消 / 确定」 */
+public class PmDialog {
+
+    public interface OnPick { void on(int index); }
+
+    private final Activity act;
+    private String title, message;
+    private String inputText, inputHint;
+    private boolean danger;
+    private String[] actions;     // 竖排操作
+    private int actionDefault = 0;
+    private String[] choices;     // 单选列表
+    private int choiceSelected = -1;
+    private String okText, cancelText;
+    private Runnable onOk, onCancel;
+    private OnPick onAction, onChoice;
+
+    private PmDialog(Activity a) { act = a; }
+
+    public static PmDialog of(Activity a) { return new PmDialog(a); }
+
+    public static PmDialog alert(Activity a, String title, String message) {
+        PmDialog d = new PmDialog(a);
+        d.title = title; d.message = message;
+        return d;
+    }
+
+    public PmDialog msg(String m) { message = m; return this; }
+    public PmDialog danger() { danger = true; return this; }
+    public PmDialog ok(String t, Runnable r) { okText = t; onOk = r; return this; }
+    public PmDialog cancel(String t, Runnable r) { cancelText = t; onCancel = r; return this; }
+
+    public PmDialog input(String prefill, String hint) {
+        inputText = prefill == null ? "" : prefill;
+        inputHint = hint == null ? "" : hint;
+        return this;
+    }
+
+    public PmDialog actions(String[] items, int def, OnPick cb) {
+        actions = items; actionDefault = def; onAction = cb; return this;
+    }
+
+    public PmDialog choices(String[] items, int sel, OnPick cb) {
+        choices = items; choiceSelected = sel; onChoice = cb; return this;
+    }
+
+    public EditText editView;
+
+    public void show() {
+        Dialog dlg = new Dialog(act);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = build(dlg);
+        dlg.setContentView(card);
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            w.setDimAmount(0.62f);
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setLayout(width(), ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.CENTER);
+        }
+        dlg.show();
+    }
+
+    private int dp(float v) { return (int) (v * act.getResources().getDisplayMetrics().density); }
+
+    private int width() {
+        int sw = act.getResources().getDisplayMetrics().widthPixels;
+        return Math.min(sw - dp(48), dp(340));
+    }
+
+    private GradientDrawable round(int color, float r, int sw, int sc) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color); g.setCornerRadius(r);
+        if (sw > 0) g.setStroke(sw, sc);
+        return g;
+    }
+
+    private LinearLayout build(final Dialog dlg) {
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+        card.setPadding(dp(22), dp(20), dp(22), dp(14));
+
+        if (title != null) {
+            TextView t = new TextView(act);
+            t.setText(title);
+            t.setTextSize(16);
+            t.setTextColor(danger ? 0xFFFF5D5D : 0xFFF2F6F9);
+            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            card.addView(t);
+        }
+        if (message != null) {
+            TextView m = new TextView(act);
+            m.setText(message);
+            m.setTextSize(13);
+            m.setTextColor(0xFF8A97A3);
+            m.setLineSpacing(dp(4), 1f);
+            m.setPadding(0, dp(8), 0, 0);
+            card.addView(m);
+        }
+        if (inputText != null || inputHint != null) {
+            EditText et = new EditText(act);
+            et.setText(inputText == null ? "" : inputText);
+            et.setHint(inputHint == null ? "" : inputHint);
+            et.setHintTextColor(0xFF5C6B78);
+            et.setTextColor(0xFFF2F6F9);
+            et.setTextSize(15);
+            et.setSingleLine(false);
+            et.setBackground(round(0xFF0C0F14, dp(12), dp(1), 0x1AFFFFFF));
+            et.setPadding(dp(12), dp(11), dp(12), dp(11));
+            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(14);
+            card.addView(et, lp);
+            editView = et;
+        }
+        if (actions != null) {
+            for (int i = 0; i < actions.length; i++) {
+                final int idx = i;
+                boolean muted = actions[i].startsWith("~");
+                String txt = muted ? actions[i].substring(1) : actions[i];
+                TextView r = new TextView(act);
+                r.setText(txt);
+                r.setTextSize(14);
+                boolean hot = i == actionDefault;
+                r.setTextColor(muted ? 0xFF8A97A3 : (hot ? 0xFF38C6F4 : 0xFFF2F6F9));
+                r.setPadding(0, dp(14), 0, dp(14));
+                if (i > 0) {
+                    View line = new View(act);
+                    line.setBackgroundColor(0x14FFFFFF);
+                    card.addView(line, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+                }
+                r.setOnClickListener(v -> {
+                    dlg.dismiss();
+                    if (onAction != null) onAction.on(idx);
+                });
+                card.addView(r);
+            }
+        }
+        if (choices != null) {
+            for (int i = 0; i < choices.length; i++) {
+                final int idx = i;
+                LinearLayout row = new LinearLayout(act);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(13), 0, dp(13));
+                if (i > 0) {
+                    View line = new View(act);
+                    line.setBackgroundColor(0x14FFFFFF);
+                    card.addView(line, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+                }
+                TextView t = new TextView(act);
+                t.setText(choices[i]);
+                t.setTextSize(14);
+                t.setTextColor(i == choiceSelected ? 0xFF38C6F4 : 0xFFF2F6F9);
+                row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                if (i == choiceSelected) {
+                    android.widget.ImageView ck = new android.widget.ImageView(act);
+                    ck.setImageBitmap(Icons.make(act, Icons.CHECK, 0xFF38C6F4, dp(16)));
+                    row.addView(ck);
+                }
+                row.setOnClickListener(v -> {
+                    dlg.dismiss();
+                    if (onChoice != null) onChoice.on(idx);
+                });
+                card.addView(row);
+            }
+        }
+
+        boolean hasButtons = (okText != null || onOk != null || inputHint != null || inputText != null
+                || cancelText != null || onCancel != null);
+        if (hasButtons) {
+            View line = new View(act);
+            line.setBackgroundColor(0x14FFFFFF);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+            llp.topMargin = dp(14);
+            card.addView(line, llp);
+
+            LinearLayout row = new LinearLayout(act);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, dp(12), 0, 0);
+
+            String ct = cancelText == null ? "取消" : cancelText;
+            TextView c = new TextView(act);
+            c.setText(ct);
+            c.setTextSize(15);
+            c.setGravity(Gravity.CENTER);
+            c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            c.setTextColor(0xFF8A97A3);
+            c.setBackground(round(0xFF141A21, dp(12), dp(1), 0x1AFFFFFF));
+            c.setOnClickListener(v -> {
+                dlg.dismiss();
+                if (onCancel != null) onCancel.run();
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(44), 1);
+            clp.rightMargin = dp(12);
+            row.addView(c, clp);
+
+            TextView o = new TextView(act);
+            o.setText(okText == null ? "确定" : okText);
+            o.setTextSize(15);
+            o.setGravity(Gravity.CENTER);
+            o.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            o.setTextColor(0xFF061016);
+            o.setBackground(round(danger ? 0xFFFF5D5D : 0xFF38C6F4, dp(12), 0, 0));
+            o.setOnClickListener(v -> {
+                if (onOk != null) onOk.run();
+                dlg.dismiss();
+            });
+            row.addView(o, new LinearLayout.LayoutParams(0, dp(44), 1));
+            card.addView(row);
+        }
+        return card;
+    }
+}

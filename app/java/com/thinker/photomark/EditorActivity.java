@@ -1,17 +1,15 @@
 package com.thinker.photomark;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.graphics.Bitmap;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Bundle;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
+import android.view.Window;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -24,19 +22,17 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
     private Store.Photo photo;
     private AnnoView view;
-    private ImageView undoIv, redoIv;
+    private ImageView undoIv, redoIv, trashIv, toolIcon, colorDot;
     private int color = 0xFF38C6F4;
     private float stroke = 0.006f;
-    private final View[] toolViews = new View[8];
-    private ImageView colorDot;
-    private ImageView activeToolIcon;
+    private int toolIdx = 0;
 
     private static final int[] TOOL_ICONS = {Icons.T_ARROW, Icons.T_DIM, Icons.T_RECT,
             Icons.T_CIRCLE, Icons.T_TEXTBOX, Icons.T_TEXT, Icons.T_PEN, Icons.T_MOSAIC};
     private static final int[] TOOL_TYPES = {Anno.ARROW, Anno.DIM, Anno.RECT, Anno.CIRCLE,
             Anno.TEXT, Anno.TEXT, Anno.PEN, Anno.MOSAIC};
     private static final String[] TOOL_NAMES = {"箭头", "尺寸线", "矩形", "圆形",
-            "文字框", "文字", "画笔", "马赛克"};
+            "文字标注", "文字", "画笔", "马赛克"};
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -48,7 +44,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     }
 
     @Override
-    protected void onCreate(Bundle b) {
+    protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
         Store.init(this);
         String id = getIntent().getStringExtra("id");
@@ -116,59 +112,44 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         View sp = new View(this);
         bar.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        bar.addView(iconBtn(Icons.TRASH, 0xFFF2F6F9, () ->
-                new AlertDialog.Builder(this).setMessage("清空全部标注？")
-                        .setPositiveButton("清空", (d, w) -> view.clearAll())
-                        .setNegativeButton("取消", null).show()));
+        trashIv = new ImageView(this);
+        trashIv.setImageBitmap(Icons.make(this, Icons.TRASH, 0xFFFF5D5D, dp(24)));
+        trashIv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        trashIv.setOnClickListener(v -> {
+            if (view.selected() != null) {
+                view.deleteSelected();
+                syncButtons();
+            } else {
+                PmDialog.of(this).danger()
+                        .msg("将清空本图所有标注，此操作可用撤销恢复。")
+                        .ok("确定", () -> { view.clearAll(); syncButtons(); })
+                        .cancel("取消", null)
+                        .show();
+            }
+        });
+        bar.addView(trashIv);
+
         bar.addView(iconBtn(Icons.SAVE, 0xFF38C6F4, this::save));
         return bar;
     }
 
     private View buildBottomBar() {
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setBackgroundColor(0x8C000000);
-        bottom.setPadding(dp(10), dp(10), dp(10), dp(16));
-
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout tools = new LinearLayout(this);
-        tools.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < TOOL_ICONS.length; i++) {
-            final int idx = i;
-            FrameLayout wrap = new FrameLayout(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
-            lp.rightMargin = dp(8);
-            wrap.setLayoutParams(lp);
-
-            ImageView iv = new ImageView(this);
-            iv.setImageBitmap(Icons.make(this, TOOL_ICONS[i], 0xFFC6D2DC, dp(24)));
-            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(24), dp(24));
-            ilp.gravity = Gravity.CENTER;
-            wrap.addView(iv, ilp);
-            wrap.setOnClickListener(v -> selectTool(idx, true));
-            toolViews[i] = wrap;
-            tools.addView(wrap);
-        }
-        hs.addView(tools);
-        bottom.addView(hs);
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setGravity(Gravity.CENTER_VERTICAL);
-        row2.setPadding(0, dp(10), 0, 0);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(0x8C000000);
+        row.setPadding(dp(10), dp(10), dp(10), dp(16));
 
         FrameLayout cur = new FrameLayout(this);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(52), dp(40));
-        clp.rightMargin = dp(10);
-        cur.setLayoutParams(clp);
         cur.setBackground(round(0xFF141A21, dp(12), dp(1), 0x1AFFFFFF));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(54), dp(42));
+        clp.rightMargin = dp(10);
 
-        activeToolIcon = new ImageView(this);
-        activeToolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[0], 0xFF38C6F4, dp(20)));
-        FrameLayout.LayoutParams ailp = new FrameLayout.LayoutParams(dp(20), dp(20));
-        ailp.leftMargin = dp(8);
-        ailp.gravity = Gravity.CENTER_VERTICAL | Gravity.LEFT;
-        cur.addView(activeToolIcon, ailp);
+        toolIcon = new ImageView(this);
+        toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[0], 0xFF38C6F4, dp(22)));
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(22), dp(22));
+        ilp.leftMargin = dp(9);
+        ilp.gravity = Gravity.CENTER_VERTICAL | Gravity.LEFT;
+        cur.addView(toolIcon, ilp);
 
         TextView chev = new TextView(this);
         chev.setText("⌄");
@@ -177,11 +158,11 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         FrameLayout.LayoutParams chlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         chlp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
-        chlp.rightMargin = dp(6);
+        chlp.rightMargin = dp(7);
         chev.setLayoutParams(chlp);
         cur.addView(chev);
-        cur.setOnClickListener(v -> showToolList());
-        row2.addView(cur);
+        cur.setOnClickListener(v -> showToolPanel());
+        row.addView(cur, clp);
 
         SeekBar sb = new SeekBar(this);
         sb.setMax(100);
@@ -197,16 +178,14 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(34), 1);
         slp.leftMargin = dp(4);
         slp.rightMargin = dp(10);
-        row2.addView(sb, slp);
+        row.addView(sb, slp);
 
         colorDot = new ImageView(this);
         colorDot.setBackground(dot(color));
         colorDot.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
         colorDot.setOnClickListener(v -> showColorPicker());
-        row2.addView(colorDot);
-
-        bottom.addView(row2);
-        return bottom;
+        row.addView(colorDot);
+        return row;
     }
 
     private GradientDrawable dot(int c) {
@@ -217,41 +196,109 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         return g;
     }
 
-    private void showToolList() {
-        new AlertDialog.Builder(this).setTitle("选择工具")
-                .setItems(TOOL_NAMES, (d, w) -> selectTool(w, true)).show();
+    /** 底部弹出 8 工具面板 */
+    private void showToolPanel() {
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(16), dp(18), dp(20));
+        card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+
+        TextView t = new TextView(this);
+        t.setText("工具");
+        t.setTextSize(12);
+        t.setTextColor(0xFF8A97A3);
+        t.setPadding(dp(2), 0, 0, dp(12));
+        card.addView(t);
+
+        for (int rowI = 0; rowI < 2; rowI++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int col = 0; col < 4; col++) {
+                final int idx = rowI * 4 + col;
+                FrameLayout cell = new FrameLayout(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(56), 1);
+                lp.rightMargin = col < 3 ? dp(8) : 0;
+                cell.setLayoutParams(lp);
+                boolean on = idx == toolIdx;
+                cell.setBackground(on ? round(0x2638C6F4, dp(14), dp(1), 0xFF38C6F4)
+                        : round(0x14FFFFFF, dp(14), dp(1), 0x14FFFFFF));
+
+                ImageView iv = new ImageView(this);
+                iv.setImageBitmap(Icons.make(this, TOOL_ICONS[idx],
+                        on ? 0xFF38C6F4 : 0xFFC6D2DC, dp(24)));
+                FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(24), dp(24));
+                ilp.gravity = Gravity.CENTER;
+                cell.addView(iv, ilp);
+
+                TextView nm = new TextView(this);
+                nm.setText(TOOL_NAMES[idx]);
+                nm.setTextSize(9);
+                nm.setTextColor(on ? 0xFF38C6F4 : 0xFF8A97A3);
+                FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                nlp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                nlp.bottomMargin = dp(5);
+                cell.addView(nm, nlp);
+
+                cell.setOnClickListener(v -> { selectTool(idx, true); dlg.dismiss(); });
+                row.addView(cell);
+            }
+            if (rowI == 0) {
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = dp(8);
+                card.addView(row, rlp);
+            } else {
+                card.addView(row);
+            }
+        }
+
+        dlg.setContentView(card);
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            w.setDimAmount(0.5f);
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setLayout(getResources().getDisplayMetrics().widthPixels - dp(32),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+        }
+        dlg.show();
     }
 
     private void showColorPicker() {
         String[] names = {"天青蓝", "白", "红", "黄", "绿"};
-        int[] cols = {0xFF38C6F4, 0xFFFFFFFF, 0xFFFF5D5D, 0xFFFFC93C, 0xFF7CF59B};
-        new AlertDialog.Builder(this).setTitle("标注颜色")
-                .setItems(names, (d, w) -> {
-                    color = cols[w];
-                    view.color = color;
-                    colorDot.setBackground(dot(color));
-                }).show();
+        final int[] cols = {0xFF38C6F4, 0xFFFFFFFF, 0xFFFF5D5D, 0xFFFFC93C, 0xFF7CF59B};
+        int sel = 0;
+        for (int i = 0; i < cols.length; i++) if (cols[i] == color) sel = i;
+        PmDialog.of(this).choices(names, sel, idx -> {
+            color = cols[idx];
+            view.color = color;
+            colorDot.setBackground(dot(color));
+        }).show();
     }
 
     private void selectTool(int idx, boolean toast) {
+        toolIdx = idx;
         view.tool = TOOL_TYPES[idx];
         view.boxTool = idx != 5;
-        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("tool", idx).apply();          // 第 6 个是纯文字，其余文字框带框
         view.color = color;
         view.stroke = stroke;
-        for (int i = 0; i < toolViews.length; i++) {
-            boolean on = i == idx;
-            toolViews[i].setBackground(on
-                    ? round(0x2638C6F4, dp(12), dp(1), 0xFF38C6F4)
-                    : round(0x14FFFFFF, dp(12), dp(1), 0x14FFFFFF));
-        }
-        activeToolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], 0xFF38C6F4, dp(20)));
-        if (toast) Toast.makeText(this, TOOL_NAMES[idx], Toast.LENGTH_SHORT).show();
+        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("tool", idx).apply();
+        toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], 0xFF38C6F4, dp(22)));
+        if (toast) PmToast.show(this, TOOL_NAMES[idx]);
     }
 
     private void syncButtons() {
         undoIv.setAlpha(view.canUndo() ? 1f : 0.3f);
         redoIv.setAlpha(view.canRedo() ? 1f : 0.3f);
+        if (view.selected() != null && view.annos().contains(view.selected())) {
+            trashIv.setAlpha(1f);
+        } else {
+            trashIv.setAlpha(view.annos().isEmpty() ? 0.35f : 1f);
+        }
     }
 
     private void save() {
@@ -269,10 +316,10 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 out.compress(Bitmap.CompressFormat.JPEG, tier[0], fo);
             }
             Export.save(this, out, "PM_" + photo.id + "_out.jpg", tier[0]);
-            Toast.makeText(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_SHORT).show();
+            PmToast.show(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_LONG);
             finish();
         } catch (Exception e) {
-            Toast.makeText(this, "保存失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+            PmToast.show(this, "保存失败：" + e.getMessage(), Toast.LENGTH_LONG);
         }
     }
 
@@ -287,21 +334,38 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     public void onChanged() { syncButtons(); }
 
     @Override
-    public void onRequestText(Anno target) {
-        EditText et = new EditText(this);
-        et.setHint("输入文字");
-        et.setTextColor(0xFF111111);
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        new AlertDialog.Builder(this).setTitle("文字标注").setView(et)
-                .setPositiveButton("确定", (d, w) -> {
-                    target.text = et.getText().toString();
-                    target.color = color;
-                    target.stroke = stroke;
-                    if (target.x2 - target.x1 < 0.16f) target.x2 = target.x1 + 0.28f;
-                    if (target.y2 - target.y1 < 0.06f) target.y2 = target.y1 + 0.10f;
-                    view.annos().add(target);
+    public void onSelectionChanged(boolean has) { syncButtons(); }
+
+    @Override
+    public void onRequestText(final Anno target, final boolean edit) {
+        final PmDialog[] holder = new PmDialog[1];
+        final boolean creating = !edit;
+        if (creating) {
+            target.x2 = Math.min(0.98f, target.x1 + 0.34f);
+            target.y2 = Math.min(0.98f, target.y1 + 0.12f);
+            if (target.box) {
+                target.tipX = Math.min(0.99f, target.x2 + 0.08f);
+                target.tipY = Math.max(0.01f, target.y1 - 0.10f);
+            }
+        }
+        holder[0] = PmDialog.of(this)
+                .input(edit ? target.text : "", "输入文字，可换行")
+                .ok("确定", () -> {
+                    String s = holder[0].editView == null ? "" : holder[0].editView.getText().toString();
+                    if (s.trim().isEmpty()) return;
+                    if (creating) {
+                        target.text = s;
+                        target.color = color;
+                        target.stroke = stroke;
+                        view.pushUndo();
+                        view.annos().add(target);
+                    } else {
+                        view.pushUndo();
+                        target.text = s;
+                    }
                     view.invalidate();
                 })
-                .setNegativeButton("取消", null).show();
+                .cancel("取消", null);
+        holder[0].show();
     }
 }

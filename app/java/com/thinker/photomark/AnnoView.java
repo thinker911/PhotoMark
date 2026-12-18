@@ -3,8 +3,7 @@ package com.thinker.photomark;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Matrix;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.PointF;
 import android.graphics.RectF;
@@ -14,12 +13,13 @@ import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 标注画布：负责显示、手势创建/拖动、撤销重做 */
+/** 标注画布：创建、选中、整体拖动、控制点调整、撤销重做 */
 public class AnnoView extends View {
 
     public interface Listener {
         void onChanged();
-        void onRequestText(Anno target);
+        void onRequestText(Anno target, boolean edit);
+        void onSelectionChanged(boolean has);
     }
 
     private Bitmap bmp;
@@ -32,23 +32,51 @@ public class AnnoView extends View {
     public float stroke = 0.006f;
     public boolean boxTool = true;
 
-    private Anno active;
-    private boolean moving;
-    private float lastX, lastY;
+    private Anno active;          // 正在创建的标注
+    private Anno selected;        // 选中的标注
+    private boolean moving;       // 拖动整体
+    private int handleIdx = -1;   // 正在拖的控制点
+    private boolean movedFar;     // 本次手势是否超过阈值
+    private float downX, downY, lastX, lastY;
+    private float downRawX, downRawY;
     public Listener listener;
 
     private final Paint bg = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint selPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private float dpx(float v) { return v * getResources().getDisplayMetrics().density; }
 
     public AnnoView(Context c) {
         super(c);
         setLayerType(LAYER_TYPE_HARDWARE, null);
+        selPaint.setStyle(Paint.Style.STROKE);
+        selPaint.setStrokeWidth(dpx(1.4f));
+        selPaint.setColor(0xFF38C6F4);
+        selPaint.setPathEffect(new DashPathEffect(new float[]{dpx(5), dpx(4)}, 0));
+        dotPaint.setStyle(Paint.Style.FILL);
     }
 
     public void setBitmap(Bitmap b) { bmp = b; invalidate(); }
-
     public Bitmap bitmap() { return bmp; }
-
     public List<Anno> annos() { return annos; }
+
+    public Anno selected() { return selected; }
+
+    public void clearSelection() {
+        selected = null;
+        if (listener != null) listener.onSelectionChanged(false);
+        invalidate();
+    }
+
+    public void deleteSelected() {
+        if (selected == null) return;
+        pushUndo();
+        annos.remove(selected);
+        selected = null;
+        if (listener != null) { listener.onSelectionChanged(false); listener.onChanged(); }
+        invalidate();
+    }
 
     public void setAnnos(List<Anno> list) {
         annos.clear();
@@ -74,6 +102,7 @@ public class AnnoView extends View {
         List<Anno> s = undo.remove(undo.size() - 1);
         annos.clear();
         annos.addAll(s);
+        selected = null;
         invalidate();
         if (listener != null) listener.onChanged();
     }
@@ -84,6 +113,7 @@ public class AnnoView extends View {
         List<Anno> s = redo.remove(redo.size() - 1);
         annos.clear();
         annos.addAll(s);
+        selected = null;
         invalidate();
         if (listener != null) listener.onChanged();
     }
@@ -94,14 +124,13 @@ public class AnnoView extends View {
         return c;
     }
 
-    private Anno clone(Anno a) {
-        Anno n = Anno.fromJson(a.toJson());
-        return n;
-    }
+    private Anno clone(Anno a) { return Anno.fromJson(a.toJson()); }
 
     public void clearAll() {
         pushUndo();
         annos.clear();
+        selected = null;
+        if (listener != null) listener.onSelectionChanged(false);
         invalidate();
     }
 
@@ -121,7 +150,36 @@ public class AnnoView extends View {
         RectF r = imgRect();
         c.drawBitmap(bmp, null, r, bg);
         for (Anno a : annos) a.draw(c, r.width(), r.height(), bmp);
-        if (active != null) active.draw(c, r.width(), r.height(), bmp);
+        if (active != null && !annos.contains(active)) active.draw(c, r.width(), r.height(), bmp);
+        if (selected != null && annos.contains(selected)) drawSelection(c, r);
+    }
+
+    /** 选中态：虚线框 + 控制点 + 红色 ✕ */
+    private void drawSelection(Canvas c, RectF r) {
+        RectF b = selected.bounds(r.width(), r.height());
+        b.inset(-dpx(6), -dpx(6));
+        c.save();
+        c.translate(r.left, r.top);
+        c.drawRoundRect(b, dpx(8), dpx(8), selPaint);
+        dotPaint.setColor(0xFF38C6F4);
+        List<PointF> hs = selected.handles();
+        for (PointF p : hs) {
+            c.drawCircle(p.x * r.width(), p.y * r.height(), dpx(5.5f), dotPaint);
+            dotPaint.setColor(0xFF0C0F14);
+            c.drawCircle(p.x * r.width(), p.y * r.height(), dpx(2.6f), dotPaint);
+            dotPaint.setColor(0xFF38C6F4);
+        }
+        // ✕ 角标（右上角外侧）
+        float cx = b.right + dpx(16), cy = b.top - dpx(10);
+        dotPaint.setColor(0xFFFF5D5D);
+        c.drawCircle(cx, cy, dpx(13), dotPaint);
+        Paint xp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        xp.setColor(0xFFFFFFFF);
+        xp.setStrokeWidth(dpx(2f));
+        xp.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(cx - dpx(4.5f), cy - dpx(4.5f), cx + dpx(4.5f), cy + dpx(4.5f), xp);
+        c.drawLine(cx + dpx(4.5f), cy - dpx(4.5f), cx - dpx(4.5f), cy + dpx(4.5f), xp);
+        c.restore();
     }
 
     private float nx(float x) {
@@ -139,9 +197,29 @@ public class AnnoView extends View {
         if (bmp == null) return false;
         RectF r = imgRect();
         float x = e.getX(), y = e.getY();
+
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+                downX = lastX = nx(x); downY = lastY = ny(y);
+                downRawX = x; downRawY = y;
+                movedFar = false;
+
+                // 1) ✕ 角标
+                if (selected != null && hitClose(x, y, r)) {
+                    deleteSelected();
+                    return true;
+                }
+                // 2) 控制点
+                if (selected != null) {
+                    int hi = hitHandle(x, y, r);
+                    if (hi >= 0) {
+                        pushUndo();
+                        handleIdx = hi;
+                        return true;
+                    }
+                }
+                // 3) 命中已有标注
                 Anno hit = null;
                 for (int i = annos.size() - 1; i >= 0; i--) {
                     if (annos.get(i).contains(x - r.left, y - r.top, r.width(), r.height())) {
@@ -149,40 +227,60 @@ public class AnnoView extends View {
                         break;
                     }
                 }
-                pushUndo();
                 if (hit != null) {
-                    active = hit;
+                    selected = hit;
+                    if (listener != null) listener.onSelectionChanged(true);
+                    pushUndo();
                     moving = true;
-                } else {
-                    active = new Anno();
-                    active.type = tool;
-                    active.color = color;
-                    active.stroke = stroke;
-                    active.box = boxTool;
-                    active.x1 = nx(x); active.y1 = ny(y);
-                    active.x2 = nx(x); active.y2 = ny(y);
-                    if (tool == Anno.PEN) {
-                        active.path = new ArrayList<>();
-                        active.path.add(new PointF(nx(x), ny(y)));
-                    }
-                    if (tool == Anno.TEXT && listener != null) listener.onRequestText(active);
-                    moving = false;
+                    invalidate();
+                    return true;
                 }
-                lastX = nx(x); lastY = ny(y);
+                // 4) 空白处：有新工具就新建，没有就取消选中
+                if (tool < 0) {
+                    if (selected != null) clearSelection();
+                    return true;
+                }
+                if (selected != null) clearSelection();
+                active = new Anno();
+                active.type = tool;
+                active.color = color;
+                active.stroke = stroke;
+                active.box = boxTool;
+                active.x1 = nx(x); active.y1 = ny(y);
+                active.x2 = nx(x); active.y2 = ny(y);
+                if (tool == Anno.PEN) {
+                    active.path = new ArrayList<>();
+                    active.path.add(new PointF(nx(x), ny(y)));
+                }
+                if (tool == Anno.TEXT) {
+                    // 文字标注交给外部输入框创建，这里不留 pending 形状
+                    Anno created = active;
+                    active = null;
+                    if (listener != null) listener.onRequestText(created, false);
+                }
+                moving = false;
                 invalidate();
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
+                if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
+                if (handleIdx >= 0 && selected != null) {
+                    selected.setHandle(handleIdx, nx(x), ny(y));
+                    invalidate();
+                    return true;
+                }
+                if (moving && selected != null) {
+                    if (movedFar) {
+                        selected.move(nx(x) - lastX, ny(y) - lastY);
+                        lastX = nx(x); lastY = ny(y);
+                    }
+                    invalidate();
+                    return true;
+                }
                 if (active == null) return true;
                 float cx = nx(x), cy = ny(y);
-                if (moving) {
-                    active.move(cx - lastX, cy - lastY);
-                    lastX = cx; lastY = cy;
-                } else if (active.type == Anno.PEN) {
+                if (active.type == Anno.PEN) {
                     active.path.add(new PointF(cx, cy));
-                } else if (active.type == Anno.MOSAIC || active.type == Anno.RECT
-                        || active.type == Anno.CIRCLE) {
-                    active.x2 = cx; active.y2 = cy;
                 } else {
                     active.x2 = cx; active.y2 = cy;
                 }
@@ -191,27 +289,63 @@ public class AnnoView extends View {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
-                if (active != null && !moving) {
+                if (handleIdx >= 0) { handleIdx = -1; invalidate(); return true; }
+                if (moving && selected != null) {
+                    if (!movedFar) {
+                        // 未移动 → 视为点击：文字标注进入改文字
+                        if (!undo.isEmpty()) undo.remove(undo.size() - 1);  // 此次没改动，撤销栈不要留空壳
+                        if (selected.type == Anno.TEXT && listener != null) {
+                            listener.onRequestText(selected, true);
+                        }
+                    }
+                    moving = false;
+                    if (listener != null) listener.onChanged();
+                    invalidate();
+                    return true;
+                }
+                if (active != null) {
+                    if (active.type == Anno.TEXT) {
+                        // 文字标注走输入框回调，由外部加入
+                        invalidate();
+                        return true;
+                    }
                     float dx = Math.abs(active.x2 - active.x1), dy = Math.abs(active.y2 - active.y1);
-                    if (active.type != Anno.TEXT && dx < 0.01f && dy < 0.01f) {
+                    if (dx < 0.008f && dy < 0.008f) {
                         active = null;
                         invalidate();
                         return true;
                     }
-                    if (active.type != Anno.TEXT) {
-                        annos.add(active);
-                        if (active.type == Anno.DIM && (active.value == null || active.value.isEmpty())) {
-                            active.value = String.format("%.0f", Math.hypot(dx, dy) * 100);
-                        }
+                    pushUndo();
+                    if (active.type == Anno.DIM && (active.value == null || active.value.isEmpty())) {
+                        active.value = String.format("%.0f", Math.hypot(dx, dy) * 100);
                     }
+                    annos.add(active);
+                    active = null;
+                    if (listener != null) listener.onChanged();
                 }
-                active = null;
-                moving = false;
                 invalidate();
                 return true;
             }
         }
         return true;
+    }
+
+    private boolean hitClose(float x, float y, RectF r) {
+        RectF b = selected.bounds(r.width(), r.height());
+        b.inset(-dpx(6), -dpx(6));
+        float cx = r.left + b.right + dpx(16);
+        float cy = r.top + b.top - dpx(10);
+        return Math.hypot(x - cx, y - cy) < dpx(20);
+    }
+
+    private int hitHandle(float x, float y, RectF r) {
+        List<PointF> hs = selected.handles();
+        for (int i = 0; i < hs.size(); i++) {
+            float hx = r.left + hs.get(i).x * r.width();
+            float hy = r.top + hs.get(i).y * r.height();
+            if (Math.hypot(x - hx, y - hy) < dpx(22)) return i;
+        }
+        return -1;
     }
 
     /** 导出：把原图与标注渲染到 bitmap */

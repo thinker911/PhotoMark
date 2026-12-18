@@ -84,7 +84,7 @@ public class SettingsActivity extends Activity {
         loadBackups();
 
         box.addView(section("关于"));
-        row(box, "版本", "1.0.2", null);
+        row(box, "版本", "1.0.03", null);
         row(box, "应用", "PhotoMark · 拍照标注", null);
 
         sc.addView(box);
@@ -103,9 +103,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void backupNow() {
-        Toast.makeText(this, "正在打包上传…", Toast.LENGTH_SHORT).show();
+        PmToast.show(this, "正在打包上传…");
         AutoBackup.run(this, (ok, msg) -> {
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            PmToast.show(this, msg, Toast.LENGTH_LONG);
             if (ok) { recreate(); }
         });
     }
@@ -178,8 +178,7 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < names.length; i++)
             names[i] = allBackups.get(i).name.replace(".pmbak", "")
                     + "   " + (allBackups.get(i).size / 1024) + " KB";
-        new android.app.AlertDialog.Builder(this).setTitle("全部备份（" + names.length + " 份）")
-                .setItems(names, null).setNegativeButton("关闭", null).show();
+        PmDialog.of(this).choices(names, -1, idx -> { }).show();
     }
 
     private String tierName() {
@@ -229,56 +228,55 @@ public class SettingsActivity extends Activity {
 
     private void chooseTier() {
         String[] items = {"高 · 长边 4096 / q92", "中 · 长边 2560 / q88", "低 · 长边 1600 / q82"};
-        new android.app.AlertDialog.Builder(this).setTitle("导出质量")
-                .setItems(items, (d, w) -> {
-                    sp.edit().putString("tier", w == 0 ? "high" : w == 1 ? "mid" : "low").apply();
-                    tierVal.setText(tierName());
-                }).show();
+        String t0 = sp.getString("tier", "mid");
+        int cur = t0.equals("high") ? 0 : t0.equals("low") ? 2 : 1;
+        PmDialog.of(this).choices(items, cur, w -> {
+            sp.edit().putString("tier", w == 0 ? "high" : w == 1 ? "mid" : "low").apply();
+            tierVal.setText(tierName());
+        }).show();
     }
 
     private void chooseDays() {
         String[] items = {"每天", "3 天", "7 天", "14 天", "30 天"};
         int[] v = {1, 3, 7, 14, 30};
-        new android.app.AlertDialog.Builder(this).setTitle("备份间隔")
-                .setItems(items, (d, w) -> {
-                    sp.edit().putInt("days", v[w]).apply();
-                    recreate();
-                }).show();
+        int cur = 2;
+        for (int i = 0; i < v.length; i++) if (v[i] == sp.getInt("days", 7)) cur = i;
+        PmDialog.of(this).choices(items, cur, w -> {
+            sp.edit().putInt("days", v[w]).apply();
+            recreate();
+        }).show();
     }
 
     private void chooseKeep() {
         String[] items = {"10 份", "20 份", "30 份", "50 份"};
         int[] v = {10, 20, 30, 50};
-        new android.app.AlertDialog.Builder(this).setTitle("保留备份数量")
-                .setItems(items, (d, w) -> {
-                    sp.edit().putInt("keep", v[w]).apply();
-                    recreate();
-                }).show();
+        int cur = 0;
+        for (int i = 0; i < v.length; i++) if (v[i] == sp.getInt("keep", 10)) cur = i;
+        PmDialog.of(this).choices(items, cur, w -> {
+            sp.edit().putInt("keep", v[w]).apply();
+            recreate();
+        }).show();
     }
 
     private void editText(String key, String title, String hint) {
-        EditText et = new EditText(this);
-        et.setText(sp.getString(key, ""));
-        et.setHint(hint);
-        et.setTextColor(0xFF111111);
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        new android.app.AlertDialog.Builder(this).setTitle(title).setView(et)
-                .setPositiveButton("保存", (d, w) -> {
-                    sp.edit().putString(key, et.getText().toString().trim()).apply();
-                    recreate();
-                })
-                .setNegativeButton("取消", null).show();
+        final PmDialog[] h = new PmDialog[1];
+        h[0] = PmDialog.of(this).input(sp.getString(key, ""), hint).ok("确定", () -> {
+            String val = h[0].editView == null ? "" : h[0].editView.getText().toString().trim();
+            sp.edit().putString(key, val).apply();
+            recreate();
+        }).cancel("取消", null);
+        h[0].show();
     }
 
     private void testDav() {
         final String url = sp.getString("dav_url", "");
-        if (url.isEmpty()) { Toast.makeText(this, "请先填写服务器地址", Toast.LENGTH_SHORT).show(); return; }
-        Toast.makeText(this, "正在测试…", Toast.LENGTH_SHORT).show();
+        if (url.isEmpty()) { PmToast.show(this, "请先填写服务器地址"); return; }
+        PmToast.show(this, "正在测试…");
         final String user = sp.getString("dav_user", ""), pass = sp.getString("dav_pass", "");
         new Thread(() -> {
             long ms = WebDav.ping(url, user, pass);
             final String msg = ms >= 0 ? "连接正常 · " + ms + " ms" : "连接失败，检查地址/账号/密码";
-            runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> PmToast.show(this, msg, Toast.LENGTH_LONG));
         }).start();
     }
 }

@@ -12,7 +12,7 @@ public class Icons {
     public static final int CAMERA = 0, GALLERY = 1, BACK = 2, UNDO = 3, REDO = 4,
             SAVE = 5, TRASH = 6, MORE = 7, SEARCH = 8, GRID = 9,
             T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
-            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21;
+            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24;
 
     public static Bitmap make(Context c, int type, int color, int sizePx) {
         int s = sizePx;
@@ -56,14 +56,10 @@ public class Icons {
                 cv.drawLine(7.5f * u, 12 * u, 14.5f * u, 19 * u, p);
                 break;
             case UNDO:
-                cv.drawArc(new RectF(5 * u, 6 * u, 19 * u, 19 * u), 195, 150, false, p);
-                cv.drawLine(5.2f * u, 6.6f * u, 5.2f * u, 11.6f * u, p);
-                cv.drawLine(5.2f * u, 11.6f * u, 10 * u, 11.2f * u, p);
+                drawUndo(cv, p, u, false);
                 break;
             case REDO:
-                cv.drawArc(new RectF(5 * u, 6 * u, 19 * u, 19 * u), 195, -150, false, p);
-                cv.drawLine(18.8f * u, 6.6f * u, 18.8f * u, 11.6f * u, p);
-                cv.drawLine(18.8f * u, 11.6f * u, 14 * u, 11.2f * u, p);
+                drawUndo(cv, p, u, true);
                 break;
             case SAVE:
                 cv.drawLine(4 * u, 12.5f * u, 9.5f * u, 18 * u, p);
@@ -151,11 +147,54 @@ public class Icons {
                 cv.drawLine(7 * u, 12 * u, 17 * u, 12 * u, p);
                 cv.drawLine(7 * u, 16 * u, 17 * u, 16 * u, p);
                 break;
+            case UPLOAD:
+                cv.drawLine(12 * u, 16 * u, 12 * u, 5 * u, p);
+                cv.drawLine(8.6f * u, 8.4f * u, 12 * u, 5 * u, p);
+                cv.drawLine(15.4f * u, 8.4f * u, 12 * u, 5 * u, p);
+                cv.drawLine(5 * u, 15 * u, 5 * u, 19.5f * u, p);
+                cv.drawLine(5 * u, 19.5f * u, 19 * u, 19.5f * u, p);
+                cv.drawLine(19 * u, 19.5f * u, 19 * u, 15 * u, p);
+                break;
+            case GEAR:
+                cv.drawCircle(12 * u, 12 * u, 3.3f * u, p);
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4;
+                    float x1 = (float) (12 + 5.4 * Math.cos(a)) * u, y1 = (float) (12 + 5.4 * Math.sin(a)) * u;
+                    float x2 = (float) (12 + 7.6 * Math.cos(a)) * u, y2 = (float) (12 + 7.6 * Math.sin(a)) * u;
+                    cv.drawLine(x1, y1, x2, y2, p);
+                }
+                break;
+            case X:
+                cv.drawLine(6.5f * u, 6.5f * u, 17.5f * u, 17.5f * u, p);
+                cv.drawLine(17.5f * u, 6.5f * u, 6.5f * u, 17.5f * u, p);
+                break;
             case CHECK:
                 cv.drawLine(5 * u, 12.5f * u, 10 * u, 17.5f * u, p);
                 cv.drawLine(10 * u, 17.5f * u, 19 * u, 6.5f * u, p);
                 break;
         }
         return b;
+    }
+
+    /** 撤销/重做：折角 + 弯钩，left=true 为撤销 */
+    private static void drawUndo(Canvas cv, Paint p, float u, boolean mirror) {
+        int w = cv.getWidth();
+        cv.save();
+        if (mirror) {
+            cv.translate(w, 0);
+            cv.scale(-1, 1);
+        }
+        Path pa = new Path();
+        pa.moveTo(9.4f * u, 3.6f * u);
+        pa.lineTo(4.5f * u, 8.6f * u);
+        pa.lineTo(9.4f * u, 13.6f * u);
+        cv.drawPath(pa, p);
+        cv.drawLine(4.5f * u, 8.6f * u, 13.4f * u, 8.6f * u, p);
+        RectF arc = new RectF(13.4f * u - 5.7f * u, 14.3f * u - 5.7f * u,
+                13.4f * u + 5.7f * u, 14.3f * u + 5.7f * u);
+        Path ap = new Path();
+        ap.addArc(arc, 270, 115);
+        cv.drawPath(ap, p);
+        cv.restore();
     }
 }

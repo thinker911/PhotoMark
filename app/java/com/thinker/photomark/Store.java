@@ -146,6 +146,22 @@ public class Store {
         return out;
     }
 
+    /** 清空 App 内全部数据（相册里的成品不动） */
+    public static void clearAllData() {
+        deleteTree(new File(root(CTX), "photos"));
+        deleteTree(new File(root(CTX), "anno"));
+        deleteTree(new File(root(CTX), "export"));
+        new File(root(CTX), "photos.json").delete();
+        groupFile().delete();
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] fs = f.listFiles();
+        if (fs != null) for (File c : fs) deleteTree(c);
+        f.delete();
+    }
+
     public static void saveGroups(List<Group> list) {
         try {
             JSONArray arr = new JSONArray();

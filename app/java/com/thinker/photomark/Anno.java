@@ -26,6 +26,7 @@ public class Anno {
     public String text = "";           // 文字标注内容
     public String value = "";          // 尺寸线数值
     public List<PointF> path;          // 画笔轨迹
+    public float tipX = -1, tipY = -1;   // 文字标注箭头尖端（归一化，-1 表示未设置）
 
     public JSONObject toJson() {
         try {
@@ -35,6 +36,7 @@ public class Anno {
             o.put("x1", x1); o.put("y1", y1); o.put("x2", x2); o.put("y2", y2);
             o.put("c", color); o.put("s", stroke);
             o.put("tx", text); o.put("v", value);
+            if (type == TEXT && tipX >= 0) { o.put("ax", tipX); o.put("ay", tipY); }
             if (path != null) {
                 JSONArray a = new JSONArray();
                 for (PointF p : path) { a.put(p.x); a.put(p.y); }
@@ -54,6 +56,7 @@ public class Anno {
         a.stroke = (float) o.optDouble("s", 0.006);
         a.text = o.optString("tx");
         a.value = o.optString("v");
+        if (o.has("ax")) { a.tipX = (float) o.optDouble("ax"); a.tipY = (float) o.optDouble("ay"); }
         JSONArray p = o.optJSONArray("p");
         if (p != null) {
             a.path = new ArrayList<>();
@@ -112,8 +115,37 @@ public class Anno {
 
     private float dp(float v) { return v * 3f; }
 
+    /** 可拖动控制点：0..3 四角，4 为文字箭头尖端；无则返回空 */
+    public List<PointF> handles() {
+        List<PointF> out = new ArrayList<>();
+        if (type == PEN) return out;
+        out.add(new PointF(x1, y1));
+        out.add(new PointF(x2, y2));
+        if (type == RECT || type == CIRCLE || type == TEXT || type == MOSAIC) {
+            out.add(new PointF(x1, y2));
+            out.add(new PointF(x2, y1));
+        }
+        if (type == TEXT && box) {
+            float tx = tipX >= 0 ? tipX : Math.max(x1, x2) + 0.07f;
+            float ty = tipY >= 0 ? tipY : Math.min(y1, y2) - 0.09f;
+            out.add(new PointF(tx, ty));
+        }
+        return out;
+    }
+
+    public void setHandle(int idx, float nx2, float ny2) {
+        switch (idx) {
+            case 0: x1 = nx2; y1 = ny2; break;
+            case 1: x2 = nx2; y2 = ny2; break;
+            case 2: x1 = nx2; y2 = ny2; break;
+            case 3: x2 = nx2; y1 = ny2; break;
+            case 4: tipX = nx2; tipY = ny2; break;
+        }
+    }
+
     public void move(float dxN, float dyN) {
         x1 += dxN; y1 += dyN; x2 += dxN; y2 += dyN;
+        if (tipX >= 0) { tipX += dxN; tipY += dyN; }
         if (path != null) for (PointF p : path) { p.x += dxN; p.y += dyN; }
     }
 
@@ -125,28 +157,27 @@ public class Anno {
         p.setColor(color);
         p.setStrokeWidth(stroke * Math.min(w, h));
 
-        float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
+        float qx = x1 * w, qy = y1 * h, bx = x2 * w, by = y2 * h;
         switch (type) {
             case ARROW:
-                c.drawLine(ax, ay, bx, by, p);
-                head(c, p, ax, ay, bx, by);
+                c.drawLine(qx, qy, bx, by, p);
+                head(c, p, qx, qy, bx, by);
                 break;
             case DIM: {
-                c.drawLine(ax, ay, bx, by, p);
-                head(c, p, bx, by, ax, ay);
-                head(c, p, ax, ay, bx, by);
+                c.drawLine(qx, qy, bx, by, p);
+                head(c, p, bx, by, qx, qy);
+                head(c, p, qx, qy, bx, by);
                 int ticks = (int) (Math.min(w, h) / (stroke * Math.min(w, h) * 6));
-                drawLabel(c, p, ax, ay, bx, by, w, h);
+                drawLabel(c, p, qx, qy, bx, by, w, h);
                 break;
             }
             case RECT:
-                c.drawRoundRect(new RectF(Math.min(ax, bx), Math.min(ay, by),
-                        Math.max(ax, bx), Math.max(ay, by)), 8, 8, p);
+                c.drawRoundRect(new RectF(Math.min(qx, bx), Math.min(qy, by),
+                        Math.max(qx, bx), Math.max(qy, by)), 8, 8, p);
                 break;
             case CIRCLE: {
-                float rx = Math.abs(bx - ax) / 2, ry = Math.abs(by - ay) / 2;
-                c.drawOval(new RectF(Math.min(ax, bx), Math.min(ay, by),
-                        Math.max(ax, bx), Math.max(ay, by)), p);
+                c.drawOval(new RectF(Math.min(qx, bx), Math.min(qy, by),
+                        Math.max(qx, bx), Math.max(qy, by)), p);
                 break;
             }
             case TEXT: drawTextBox(c, w, h);
@@ -200,35 +231,69 @@ public class Anno {
         c.drawText(value, tx, ty - th * 0.22f, t);
     }
 
+    /** 弧形圆角：四角用弧线过渡 */
+    private void roundRectArc(Canvas c, RectF r, float rad, Paint p) {
+        Path pa = new Path();
+        pa.addRoundRect(r, rad, rad, Path.Direction.CW);
+        c.drawPath(pa, p);
+    }
+
     private void drawTextBox(Canvas c, float w, float h) {
-        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
-        f.setStyle(Paint.Style.FILL);
-        f.setColor(0xE60C0F14);
+        float qx = x1 * w, qy = y1 * h, bx = x2 * w, by = y2 * h;
+        RectF r = new RectF(Math.min(qx, bx), Math.min(qy, by), Math.max(qx, bx), Math.max(qy, by));
+        float rad = Math.max(6f, r.height() * 0.20f);      // 四角圆弧
         Paint s = new Paint(Paint.ANTI_ALIAS_FLAG);
         s.setStyle(Paint.Style.STROKE);
         s.setColor(color);
         s.setStrokeWidth(stroke * Math.min(w, h));
-        float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
-        RectF r = new RectF(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by));
-        float rad = Math.min(w, h) * 0.02f;
-        if (box) c.drawRoundRect(r, rad, rad, f);
-        if (box) c.drawRoundRect(r, rad, rad, s);
+
+        // 箭头几何（先画，压在框下）
+        float tx = tipX >= 0 ? tipX * w : r.right + Math.min(w, h) * 0.07f;
+        float ty = tipY >= 0 ? tipY * h : r.top - Math.min(w, h) * 0.09f;
+        float cx = r.centerX(), cy = r.centerY();
+        float dx = tx - cx, dy = ty - cy;
+        float ex, ey;
+        if (Math.abs(dx) * r.height() > Math.abs(dy) * r.width()) {
+            ex = dx > 0 ? r.right : r.left;
+            ey = cy + (dx == 0 ? 0 : dy * ((ex - cx) / dx));
+        } else {
+            ey = dy > 0 ? r.bottom : r.top;
+            ex = cx + (dy == 0 ? 0 : dx * ((ey - cy) / dy));
+        }
+        ey = Math.max(r.top, Math.min(r.bottom, ey));
+        ex = Math.max(r.left, Math.min(r.right, ex));
+        if (box) {
+            Paint ap = new Paint(s);
+            c.drawLine(ex, ey, tx, ty, ap);
+            head(c, ap, ex, ey, tx, ty);
+        }
+
+        if (box) {
+            Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+            f.setStyle(Paint.Style.FILL);
+            f.setColor(0xE60C0F14);
+            roundRectArc(c, r, rad, f);
+            roundRectArc(c, r, rad, s);
+        }
+
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setColor(color);
         t.setTextAlign(Paint.Align.CENTER);
-        t.setTextSize(Math.min(w, h) * 0.042f);
+        float pad = Math.max(8f, r.width() * 0.04f);
+        float maxW = r.width() - pad * 2;
+        float size = Math.min(w, h) * 0.042f;
         String[] lines = text.split("\n");
-        float lh = t.getTextSize() * 1.32f;
-        float startY = r.centerY() - (lines.length - 1) * lh / 2 + t.getTextSize() * 0.35f;
+        for (String ln : lines) {
+            float tw = t.measureText(ln);
+            if (tw > maxW && tw > 0) size *= maxW / tw;
+        }
+        t.setTextSize(Math.max(9f, Math.min(size, r.height() * 0.5f)));
+        float lh = t.getTextSize() * 1.3f;
+        float startY = r.centerY() - (lines.length - 1) * lh / 2f
+                + t.getTextSize() * 0.35f;
         for (int i = 0; i < lines.length; i++) {
             c.drawText(lines[i], r.centerX(), startY + i * lh, t);
         }
-        if (!box) return;
-        // 指示箭头：从框边中点指向图片外
-        float ex = r.centerX() + r.width() * 0.55f, ey = r.top - r.height() * 0.35f;
-        Paint ap = new Paint(s);
-        c.drawLine(r.centerX(), r.top, ex, ey, ap);
-        head(c, ap, r.centerX(), r.top, ex, ey);
     }
 
     private void drawMosaic(Canvas c, float w, float h, android.graphics.Bitmap src) {

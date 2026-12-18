@@ -1,7 +1,6 @@
 package com.thinker.photomark;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -42,6 +41,7 @@ public class MainActivity extends Activity {
     private String query = "";
     private GridView grid;
     private LinearLayout chipRow;
+    private ImageView gridBtn;
     private LinearLayout root;
     private View selectBar;
     private final Set<String> selected = new HashSet<>();
@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         super.onResume();
         reload();
         AutoBackup.checkOnOpen(this, this::reload);
+        recoverCaptureIfAny();
     }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -132,14 +133,30 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, dp(88), 1));
         root.addView(cards);
 
-        // 分类胶囊
+        // 分类胶囊（可横向滚动）+ 右侧固定的分类管理入口
+        LinearLayout chipBar = new LinearLayout(this);
+        chipBar.setOrientation(LinearLayout.HORIZONTAL);
+        chipBar.setGravity(Gravity.CENTER_VERTICAL);
+        chipBar.setPadding(pad, 0, pad, dp(10));
+
         chipRow = new LinearLayout(this);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipRow.setPadding(pad, 0, pad, dp(10));
+        chipRow.setGravity(Gravity.CENTER_VERTICAL);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         hs.addView(chipRow);
-        root.addView(hs);
+        chipBar.addView(hs, new LinearLayout.LayoutParams(0, dp(40), 1));
+
+        gridBtn = new ImageView(this);
+        gridBtn.setImageBitmap(Icons.make(this, Icons.GRID, 0xFF8A97A3, dp(17)));
+        gridBtn.setPadding(dp(11), dp(7), dp(11), dp(7));
+        gridBtn.setBackground(round(0xFF141A21, dp(14), dp(1), 0x1AFFFFFF));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(39), dp(39));
+        glp.leftMargin = dp(8);
+        gridBtn.setLayoutParams(glp);
+        gridBtn.setOnClickListener(v -> startActivity(new Intent(this, CatActivity.class)));
+        chipBar.addView(gridBtn);
+        root.addView(chipBar);
 
         // 多选操作条（默认隐藏）
         selectBar = buildSelectBar();
@@ -233,40 +250,93 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu(View anchor) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(round(0xFF161B22, dp(14), dp(1), 0x26FFFFFF));
-        box.setPadding(dp(6), dp(6), dp(6), dp(6));
-        String[] items = {"分类管理", "设置", "备份与恢复"};
-        PopupWindow pw = new PopupWindow(box, dp(180), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        final android.widget.PopupWindow pw = new android.widget.PopupWindow(this);
+        FrameLayout holder = new FrameLayout(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setPadding(0, 0, 0, 0);
+        FrameLayout.LayoutParams clp2 = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp2.topMargin = dp(7);
+        holder.addView(card, clp2);
+
+        // 右上尖角
+        View notch = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas cv) {
+                android.graphics.Path pth = new android.graphics.Path();
+                pth.moveTo(dp(66), getHeight());
+                pth.lineTo(dp(78), 0);
+                pth.lineTo(dp(88), getHeight());
+                pth.close();
+                android.graphics.Paint pp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                pp.setColor(0xFF161B22);
+                cv.drawPath(pth, pp);
+            }
+        };
+        FrameLayout.LayoutParams nlp2 = new FrameLayout.LayoutParams(dp(30), dp(8));
+        nlp2.leftMargin = dp(120);
+        holder.addView(notch, nlp2);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(0xFF161B22, dp(14), dp(1), 0x26FFFFFF));
+        card.setPadding(0, dp(6), 0, dp(6));
+
+        String[] items = {"清空数据", "导出备份", "恢复备份", "系统设置"};
+        int[] icons = {Icons.TRASH, Icons.UPLOAD, Icons.UPLOAD, Icons.GEAR};
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            boolean danger = i == 0;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(13), dp(14), dp(13));
+            ImageView ic = new ImageView(this);
+            ic.setImageBitmap(Icons.make(this, icons[i], danger ? 0xFFFF5D5D : 0xFFF2F6F9, dp(20)));
+            row.addView(ic, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            TextView t = new TextView(this);
+            t.setText(items[i]);
+            t.setTextSize(15);
+            t.setTextColor(danger ? 0xFFFF5D5D : 0xFFF2F6F9);
+            t.setPadding(dp(12), 0, 0, 0);
+            row.addView(t);
+            row.setOnClickListener(v -> {
+                pw.dismiss();
+                if (idx == 0) clearDataDialog();
+                else if (idx == 1) doBackup();
+                else if (idx == 2) doRestore();
+                else startActivity(new Intent(this, SettingsActivity.class));
+            });
+            card.addView(row);
+            if (i < items.length - 1) {
+                View line = new View(this);
+                line.setBackgroundColor(0x14FFFFFF);
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+                llp.leftMargin = dp(12);
+                llp.rightMargin = dp(12);
+                card.addView(line, llp);
+            }
+        }
+
+        pw.setContentView(holder);
+        pw.setWidth(dp(196));
+        pw.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
         pw.setBackgroundDrawable(new GradientDrawable());
         pw.setOutsideTouchable(true);
-        for (String it : items) {
-            TextView t = new TextView(this);
-            t.setText(it);
-            t.setTextColor(0xFFF2F6F9);
-            t.setTextSize(14);
-            t.setPadding(dp(14), dp(12), dp(14), dp(12));
-            t.setOnClickListener(v -> {
-                pw.dismiss();
-                if (it.equals("分类管理")) startActivity(new Intent(this, CatActivity.class));
-                else if (it.equals("设置")) startActivity(new Intent(this, SettingsActivity.class));
-                else backupDialog();
-            });
-            box.addView(t);
-        }
-        pw.showAsDropDown(anchor, -dp(140), dp(4));
+        pw.setFocusable(true);
+        pw.showAsDropDown(anchor, -dp(196) + dp(32), dp(0));
     }
 
-    private void backupDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("备份与恢复")
-                .setMessage("导出 .pmbak 单文件备份（含原图、标注工程与成品图），或从文件恢复。")
-                .setPositiveButton("导出备份", (d, w) -> doBackup())
-                .setNeutralButton("恢复", (d, w) -> doRestore())
-                .setNegativeButton("取消", null)
+    private void clearDataDialog() {
+        PmDialog.of(this).danger()
+                .msg("App 内的照片、标注工程、分组与导出图都会被删除，相册 Pictures/PhotoMark 里的成品不受影响。此操作不可恢复。")
+                .ok("确定", () -> {
+                    Store.clearAllData();
+                    selected.clear();
+                    reload();
+                    PmToast.show(this, "已清空");
+                })
+                .cancel("取消", null)
                 .show();
     }
+
 
     private void doBackup() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -286,6 +356,8 @@ public class MainActivity extends Activity {
     private void takePhoto() {
         try {
             pendingFile = new File(Store.dirPhotos2(), "cap_" + System.currentTimeMillis() + ".jpg");
+            getSharedPreferences("pm", MODE_PRIVATE).edit()
+                    .putString("cap_path", pendingFile.getAbsolutePath()).apply();
             Uri out = FileProviderX.uriFor(pendingFile);
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             i.putExtra(MediaStore.EXTRA_OUTPUT, out);
@@ -306,12 +378,25 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == REQ_CAMERA && res == RESULT_OK && pendingFile != null && pendingFile.length() > 0) {
-            try {
-                Store.Photo p = Store.addPhoto(pendingFile, filter.startsWith("__") ? "" : filter);
-                pendingFile.delete();
-                openEditor(p);
-            } catch (Exception e) { toast("导入失败：" + e.getMessage()); }
+        if (req == REQ_CAMERA) {
+            if (res != RESULT_OK) {
+                toast("已取消拍照");
+            } else {
+                File f = pendingCaptureFile();
+                if (f == null || !f.exists() || f.length() == 0) {
+                    toast("相机没有写入图片（0 字节），请重试");
+                } else {
+                    try {
+                        Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
+                        f.delete();
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_path").apply();
+                        pendingFile = null;
+                        openEditor(p);
+                    } catch (Exception e) {
+                        toast("导入失败：" + e.getMessage());
+                    }
+                }
+            }
         } else if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) {
             try {
                 File tmp = new File(getCacheDir(), "imp.jpg");
@@ -382,16 +467,6 @@ public class MainActivity extends Activity {
                 filter = g.id; selected.clear(); reload();
             }));
         }
-        ImageView gridIcon = new ImageView(this);
-        gridIcon.setImageBitmap(Icons.make(this, Icons.GRID, 0xFF8A97A3, dp(17)));
-        gridIcon.setPadding(dp(11), dp(7), dp(11), dp(7));
-        gridIcon.setBackground(round(0xFF141A21, dp(14), dp(1), 0x1AFFFFFF));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(39), dp(33));
-        glp.leftMargin = dp(6);
-        gridIcon.setLayoutParams(glp);
-        View manage = gridIcon;
-        gridIcon.setOnClickListener(v -> startActivity(new Intent(this, CatActivity.class)));
-        chipRow.addView(manage);
     }
 
     private View chip(String text, boolean on, Runnable r) {
@@ -423,16 +498,15 @@ public class MainActivity extends Activity {
         String[] names = new String[gs.size() + 1];
         names[0] = "未分组";
         for (int i = 0; i < gs.size(); i++) names[i + 1] = gs.get(i).name;
-        new AlertDialog.Builder(this).setTitle("移动到分组")
-                .setItems(names, (d, w) -> {
-                    String gid = w == 0 ? "" : gs.get(w - 1).id;
-                    List<Store.Photo> all = Store.photos();
-                    for (Store.Photo p : all) if (selected.contains(p.id)) p.groupId = gid;
-                    Store.savePhotos(all);
-                    selected.clear();
-                    selectBar.setVisibility(View.GONE);
-                    reload();
-                }).show();
+        PmDialog.of(this).choices(names, -1, w -> {
+            String gid = w == 0 ? "" : gs.get(w - 1).id;
+            List<Store.Photo> all = Store.photos();
+            for (Store.Photo p : all) if (selected.contains(p.id)) p.groupId = gid;
+            Store.savePhotos(all);
+            selected.clear();
+            selectBar.setVisibility(View.GONE);
+            reload();
+        }).show();
     }
 
     private void exportSelected() {
@@ -449,9 +523,9 @@ public class MainActivity extends Activity {
     }
 
     private void deleteSelected() {
-        new AlertDialog.Builder(this)
-                .setMessage("删除选中的 " + selected.size() + " 张照片？相册里的那份不受影响。")
-                .setPositiveButton("删除", (d, w) -> {
+        PmDialog.of(this).danger()
+                .msg("删除选中的 " + selected.size() + " 张照片？相册里的那份不受影响。")
+                .ok("确定", () -> {
                     for (Store.Photo p : new ArrayList<>(Store.photos())) {
                         if (selected.contains(p.id)) Store.deletePhoto(p);
                     }
@@ -459,11 +533,46 @@ public class MainActivity extends Activity {
                     selectBar.setVisibility(View.GONE);
                     reload();
                 })
-                .setNegativeButton("取消", null)
+                .cancel("取消", null)
                 .show();
     }
 
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    private void toast(String s) { PmToast.show(this, s); }
+
+    /** 找到相机待写入的文件：字段 → 偏好 → 最近 10 分钟内的 cap_*.jpg */
+    private File pendingCaptureFile() {
+        if (pendingFile != null && pendingFile.exists() && pendingFile.length() > 0) return pendingFile;
+        String p = getSharedPreferences("pm", MODE_PRIVATE).getString("cap_path", "");
+        if (!p.isEmpty()) {
+            File f = new File(p);
+            if (f.exists() && f.length() > 0) return f;
+        }
+        File dir = Store.dirPhotos2();
+        File[] fs = dir.listFiles();
+        if (fs == null) return null;
+        File best = null;
+        long now = System.currentTimeMillis();
+        for (File f : fs) {
+            if (!f.getName().startsWith("cap_")) continue;
+            if (f.length() == 0) continue;
+            if (now - f.lastModified() > 10 * 60 * 1000L) continue;
+            if (best == null || f.lastModified() > best.lastModified()) best = f;
+        }
+        return best;
+    }
+
+    /** Activity 被系统回收后回来，把相机拍的图补收进库并进编辑页 */
+    private void recoverCaptureIfAny() {
+        File f = pendingCaptureFile();
+        if (f == null) return;
+        try {
+            Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
+            f.delete();
+            getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_path").apply();
+            pendingFile = null;
+            openEditor(p);
+        } catch (Exception ignored) { }
+    }
 
     @Override
     public void onBackPressed() {

@@ -1,7 +1,6 @@
 package com.thinker.photomark;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
@@ -9,12 +8,10 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -154,7 +151,7 @@ public class CatActivity extends Activity {
             name.setTextColor(0xFFF2F6F9);
             name.setTextSize(14);
             name.setSingleLine();
-            name.setOnClickListener(v -> Toast.makeText(this, order.get(r.slot).name, Toast.LENGTH_SHORT).show());
+            name.setOnClickListener(v -> PmToast.show(this, order.get(r.slot).name));
             row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             r.name = name;
 
@@ -241,74 +238,69 @@ public class CatActivity extends Activity {
     }
 
     private void promptNew() {
-        EditText et = new EditText(this);
-        et.setHint("分组名，最多 30 字");
-        et.setTextColor(0xFF111111);
-        et.setInputType(InputType.TYPE_CLASS_TEXT);
-        new AlertDialog.Builder(this).setTitle("新建分组").setView(et)
-                .setPositiveButton("创建", (d, w) -> {
-                    String s = et.getText().toString().trim();
-                    if (s.isEmpty()) { Toast.makeText(this, "名称不能为空", Toast.LENGTH_SHORT).show(); return; }
-                    if (s.length() > 30) s = s.substring(0, 30);
-                    for (Store.Group g : Store.groups())
-                        if (g.name.equals(s)) { Toast.makeText(this, "已有同名分组", Toast.LENGTH_SHORT).show(); return; }
-                    Store.addGroup(s);
-                    render();
-                })
-                .setNegativeButton("取消", null).show();
+        final PmDialog[] h = new PmDialog[1];
+        h[0] = PmDialog.of(this).input("", "分组名，最多 30 字").ok("确定", () -> {
+            String v = h[0].editView == null ? "" : h[0].editView.getText().toString().trim();
+            if (v.isEmpty()) { PmToast.show(this, "名称不能为空"); return; }
+            if (v.length() > 30) v = v.substring(0, 30);
+            for (Store.Group g : Store.groups())
+                if (g.name.equals(v)) { PmToast.show(this, "已有同名分组"); return; }
+            Store.addGroup(v);
+            render();
+        }).cancel("取消", null);
+        h[0].show();
     }
 
     private void promptRename(final Store.Group g) {
-        EditText et = new EditText(this);
-        et.setText(g.name);
-        et.setSelection(g.name.length());
-        et.setTextColor(0xFF111111);
-        new AlertDialog.Builder(this).setTitle("重命名").setView(et)
-                .setPositiveButton("保存", (d, w) -> {
-                    String s = et.getText().toString().trim();
-                    if (s.isEmpty()) { Toast.makeText(this, "名称不能为空", Toast.LENGTH_SHORT).show(); return; }
-                    if (s.length() > 30) s = s.substring(0, 30);
-                    List<Store.Group> all = Store.groups();
-                    for (Store.Group x : all)
-                        if (x.name.equals(s) && !x.id.equals(g.id)) {
-                            Toast.makeText(this, "已有同名分组", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                    for (Store.Group x : all) if (x.id.equals(g.id)) x.name = s;
-                    Store.saveGroups(all);
-                    render();
-                })
-                .setNegativeButton("取消", null).show();
+        final PmDialog[] h = new PmDialog[1];
+        h[0] = PmDialog.of(this).input(g.name, "分组名").ok("确定", () -> {
+            String v = h[0].editView == null ? "" : h[0].editView.getText().toString().trim();
+            if (v.isEmpty()) { PmToast.show(this, "名称不能为空"); return; }
+            if (v.length() > 30) v = v.substring(0, 30);
+            List<Store.Group> all = Store.groups();
+            for (Store.Group x : all)
+                if (x.name.equals(v) && !x.id.equals(g.id)) {
+                    PmToast.show(this, "已有同名分组");
+                    return;
+                }
+            for (Store.Group x : all) if (x.id.equals(g.id)) x.name = v;
+            Store.saveGroups(all);
+            render();
+        }).cancel("取消", null);
+        h[0].show();
     }
 
     private void confirmDelete(final Store.Group g) {
-        int cnt = 0;
-        for (Store.Photo p : Store.photos()) if (p.groupId.equals(g.id)) cnt++;
-        final int n = cnt;
-        new AlertDialog.Builder(this)
-                .setTitle("删除分组「" + g.name + "」")
-                .setMessage("共 " + n + " 张照片")
-                .setPositiveButton("仅删除分组", (d, w) -> { Store.deleteGroup(g.id, false); render(); })
-                .setNeutralButton("同时删除照片", (d, w) -> new AlertDialog.Builder(this)
-                        .setMessage("将删除 " + n + " 张照片，无法恢复。确定？")
-                        .setPositiveButton("确定删除", (d2, w2) -> { Store.deleteGroup(g.id, true); render(); })
-                        .setNegativeButton("取消", null).show())
-                .setNegativeButton("取消", null).show();
+        int c0 = 0;
+        for (Store.Photo p : Store.photos()) if (p.groupId.equals(g.id)) c0++;
+        final int cnt = c0;
+        PmDialog.of(this).danger()
+                .msg("共 " + cnt + " 张照片")
+                .actions(new String[]{"仅删除分组（照片移到未分组）", "同时删除这些照片", "~取消"}, 0, idx -> {
+                    if (idx == 0) { Store.deleteGroup(g.id, false); render(); }
+                    else if (idx == 1) {
+                        PmDialog.of(this).danger()
+                                .msg("将删除 " + cnt + " 张照片，无法恢复。")
+                                .ok("确定", () -> { Store.deleteGroup(g.id, true); render(); })
+                                .cancel("取消", null).show();
+                    }
+                }).show();
     }
 
     private void batchDelete() {
         if (checked.isEmpty()) return;
-        new AlertDialog.Builder(this)
-                .setMessage("删除选中的 " + checked.size() + " 个分组？")
-                .setPositiveButton("仅删除分组", (d, w) -> {
-                    for (String id : new java.util.ArrayList<>(checked)) Store.deleteGroup(id, false);
-                    checked.clear(); render();
-                })
-                .setNeutralButton("连照片一起删", (d, w) -> {
-                    for (String id : new java.util.ArrayList<>(checked)) Store.deleteGroup(id, true);
-                    checked.clear(); render();
-                })
-                .setNegativeButton("取消", null).show();
+        final int n = checked.size();
+        PmDialog.of(this).danger()
+                .msg("已选 " + n + " 个分组")
+                .actions(new String[]{"仅删除分组", "连照片一起删", "~取消"}, 0, idx -> {
+                    if (idx == 0) {
+                        for (String id : new ArrayList<>(checked)) Store.deleteGroup(id, false);
+                        checked.clear(); render();
+                    } else if (idx == 1) {
+                        for (String id : new ArrayList<>(checked)) Store.deleteGroup(id, true);
+                        checked.clear(); render();
+                    }
+                }).show();
     }
 
     @Override

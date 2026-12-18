@@ -3,6 +3,7 @@ package com.thinker.photomark;
 import android.content.Context;
 import android.net.Uri;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -44,12 +45,17 @@ public class Backup {
             zos.write(mf.toString().getBytes("UTF-8"));
             zos.closeEntry();
 
-            zipDir(root, "data.json", zos, null);
+            addIfExists(zos, "data.json", new File(root, "photos.json"));
+            addIfExists(zos, "groups.json", new File(root, "groups.json"));
             zipDir(new File(root, "photos"), "originals/", zos, null);
             zipDir(new File(root, "anno"), "projects/", zos, null);
             File out = new File(root, "export");
             if (out.exists()) zipDir(out, "photos/", zos, null);
         }
+    }
+
+    private static void addIfExists(ZipOutputStream zos, String name, File f) throws Exception {
+        if (f != null && f.isFile() && f.length() > 0) add(zos, name, f);
     }
 
     private static void zipDir(File dir, String prefix, ZipOutputStream zos, String only) throws Exception {
@@ -76,42 +82,148 @@ public class Backup {
         zos.closeEntry();
     }
 
-    public static void restore(Context ctx, Uri src) throws Exception {
+    /** 恢复备份：先解到临时目录校验，通过后才替换现有数据；返回 {照片数, 分组数} */
+    public static int[] restore(Context ctx, Uri src) throws Exception {
         Store.init(ctx);
         File root = new File(ctx.getFilesDir(), "pm");
-        deleteTree(new File(root, "photos"));
-        deleteTree(new File(root, "anno"));
-        new File(root, "photos").mkdirs();
-        new File(root, "anno").mkdirs();
-        new File(root, "photos.json").delete();
-        new File(root, "groups.json").delete();
+        File tmp = new File(ctx.getCacheDir(), "restore_" + System.currentTimeMillis());
+        deleteTree(tmp);
+        if (!tmp.mkdirs()) throw new Exception("无法创建临时目录");
 
-        try (InputStream is = ctx.getContentResolver().openInputStream(src);
-             ZipInputStream zis = new ZipInputStream(is)) {
-            ZipEntry e;
-            boolean manifestOk = false;
-            while ((e = zis.getNextEntry()) != null) {
-                String n = e.getName();
-                if (n.equals("manifest.json")) {
-                    byte[] b = readAll(zis);
-                    manifestOk = new String(b, "UTF-8").contains("PhotoMark");
-                    continue;
-                }
-                File target;
-                if (n.startsWith("originals/")) target = new File(root, "photos/" + n.substring(10));
-                else if (n.startsWith("projects/")) target = new File(root, "anno/" + n.substring(9));
-                else if (n.equals("data.json")) target = new File(root, "photos.json");
-                else if (n.startsWith("photos/")) target = new File(root, "export/" + n.substring(7));
-                else continue;
-                target.getParentFile().mkdirs();
-                try (OutputStream out = new FileOutputStream(target)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int r;
-                    while ((r = zis.read(buf)) > 0) out.write(buf, 0, r);
+        boolean manifestOk = false;
+        int payload = 0;
+        try (InputStream is = ctx.getContentResolver().openInputStream(src)) {
+            if (is == null) throw new Exception("打不开这个文件");
+            try (ZipInputStream zis = new ZipInputStream(is)) {
+                ZipEntry e;
+                byte[] buf = new byte[64 * 1024];
+                while ((e = zis.getNextEntry()) != null) {
+                    String n = e.getName();
+                    if (e.isDirectory()) continue;
+                    if (n.equals("manifest.json")) {
+                        String md = readAllStr(zis);
+                        manifestOk = md.contains("PhotoMark");
+                        continue;
+                    }
+                    File target = null;
+                    if (n.equals("data.json")) target = new File(tmp, "photos.json");
+                    else if (n.equals("groups.json")) target = new File(tmp, "groups.json");
+                    else if (n.startsWith("originals/")) target = new File(tmp, "photos/" + n.substring(10));
+                    else if (n.startsWith("projects/")) target = new File(tmp, "anno/" + n.substring(9));
+                    else if (n.startsWith("photos/")) target = new File(tmp, "export/" + n.substring(7));
+                    if (target == null) continue;          // 未知条目（含旧版 data.json 前缀垃圾）直接跳过
+                    target.getParentFile().mkdirs();
+                    try (OutputStream out = new FileOutputStream(target)) {
+                        int r;
+                        while ((r = zis.read(buf)) > 0) out.write(buf, 0, r);
+                    }
+                    payload++;
                 }
             }
-            if (!manifestOk) throw new Exception("备份文件无效");
+        } catch (Exception ex) {
+            deleteTree(tmp);
+            throw new Exception("不是有效的备份文件（" + ex.getMessage() + "）");
         }
+        if (!manifestOk) {
+            deleteTree(tmp);
+            throw new Exception("这不是 PhotoMark 的备份文件");
+        }
+
+        File idx = new File(tmp, "photos.json");
+        File photosDir = new File(tmp, "photos");
+        // 旧包没有索引时，按 originals 里的文件重建
+        if (!idx.exists() || idx.length() == 0) rebuildIndex(photosDir, idx);
+        File[] of = photosDir.listFiles();
+        int nFiles = 0;
+        if (of != null) for (File f : of) if (f.length() > 0) nFiles++;
+        if (payload == 0 || !idx.exists() || nFiles == 0) {
+            deleteTree(tmp);
+            throw new Exception("备份里没有照片");
+        }
+
+        int nPhotos = 0;
+        try {
+            JSONArray arr = new JSONArray(readAllStr(idx));
+            nPhotos = arr.length();
+        } catch (Exception ignored) { }
+        if (nPhotos == 0) {
+            deleteTree(tmp);
+            throw new Exception("备份里没有照片");
+        }
+
+        // 校验通过，开始替换
+        deleteTree(new File(root, "photos"));
+        deleteTree(new File(root, "anno"));
+        deleteTree(new File(root, "export"));
+        new File(root, "photos.json").delete();
+        new File(root, "groups.json").delete();
+        new File(root, "photos").mkdirs();
+        new File(root, "anno").mkdirs();
+
+        moveInto(new File(tmp, "photos"), new File(root, "photos"));
+        moveInto(new File(tmp, "anno"), new File(root, "anno"));
+        moveInto(new File(tmp, "export"), new File(root, "export"));
+        if (idx.exists()) copyFile(idx, new File(root, "photos.json"));
+        File g = new File(tmp, "groups.json");
+        if (g.exists()) copyFile(g, new File(root, "groups.json"));
+
+        int nGroups = 0;
+        try {
+            if (g.exists()) nGroups = new JSONArray(readAllStr(new File(root, "groups.json"))).length();
+        } catch (Exception ignored) { }
+        deleteTree(tmp);
+        return new int[]{nPhotos, nGroups};
+    }
+
+    /** 旧备份没有索引：按 originals 目录里的文件重建一条 */
+    private static void rebuildIndex(File photosDir, File idx) {
+        try {
+            File[] fs = photosDir.listFiles();
+            if (fs == null) return;
+            JSONArray arr = new JSONArray();
+            for (File f : fs) {
+                if (!f.getName().toLowerCase().endsWith(".jpg")) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", f.getName().substring(0, f.getName().length() - 4));
+                o.put("group", "");
+                o.put("created", f.lastModified());
+                arr.put(o);
+            }
+            try (FileOutputStream out = new FileOutputStream(idx)) {
+                out.write(arr.toString().getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private static void moveInto(File from, File toDir) {
+        if (from == null || !from.exists()) return;
+        File[] fs = from.listFiles();
+        if (fs == null) return;
+        if (!toDir.exists()) toDir.mkdirs();
+        for (File f : fs) {
+            File dst = new File(toDir, f.getName());
+            if (!f.renameTo(dst)) {
+                try { copyFile(f, dst); } catch (Exception ignored) { }
+            }
+        }
+    }
+
+    private static void copyFile(File from, File to) throws Exception {
+        to.getParentFile().mkdirs();
+        try (InputStream in = new FileInputStream(from);
+             OutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+        }
+    }
+
+    private static String readAllStr(File f) throws Exception {
+        try (InputStream in = new FileInputStream(f)) { return readAllStr(in); }
+    }
+
+    private static String readAllStr(InputStream in) throws Exception {
+        return new String(readAll(in), "UTF-8");
     }
 
     private static byte[] readAll(InputStream in) throws Exception {

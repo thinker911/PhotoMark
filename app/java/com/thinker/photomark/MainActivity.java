@@ -274,7 +274,8 @@ public class MainActivity extends Activity {
             }
         };
         FrameLayout.LayoutParams nlp2 = new FrameLayout.LayoutParams(dp(30), dp(8));
-        nlp2.leftMargin = dp(120);
+        nlp2.gravity = Gravity.TOP | Gravity.RIGHT;
+        nlp2.rightMargin = dp(34);
         holder.addView(notch, nlp2);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(0xFF161B22, dp(14), dp(1), 0x26FFFFFF));
@@ -317,12 +318,17 @@ public class MainActivity extends Activity {
         }
 
         pw.setContentView(holder);
-        pw.setWidth(dp(196));
         pw.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
         pw.setBackgroundDrawable(new GradientDrawable());
         pw.setOutsideTouchable(true);
         pw.setFocusable(true);
-        pw.showAsDropDown(anchor, -dp(196) + dp(32), dp(0));
+
+        // 宽度按「图标 + 文字」自适应，右侧不再留白
+        card.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int w = card.getMeasuredWidth() + dp(2);
+        pw.setWidth(w);
+        pw.showAsDropDown(anchor, -(w - dp(38)), dp(2));
     }
 
     private void clearDataDialog() {
@@ -348,10 +354,18 @@ public class MainActivity extends Activity {
     }
 
     private void doRestore() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
-        startActivityForResult(i, 302);
+        PmDialog.of(this).danger()
+                .msg("会用备份覆盖 App 内现有的照片、工程与分组，相册 Pictures/PhotoMark 里的成品不受影响。")
+                .ok("确定", () -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                            "application/zip", "application/octet-stream", "*/*"});
+                    startActivityForResult(i, 302);
+                })
+                .cancel("取消", null)
+                .show();
     }
 
     private void takePhoto() {
@@ -471,13 +485,33 @@ public class MainActivity extends Activity {
                 toast("备份已导出");
             } catch (Exception e) { toast("导出失败：" + e.getMessage()); }
         } else if (req == 302 && res == RESULT_OK && data != null) {
-            try {
-                Backup.restore(this, data.getData());
-                reload();
-                toast("恢复完成");
-            } catch (Exception e) { toast("恢复失败：" + e.getMessage()); }
+            final Uri src = data.getData();
+            if (src != null) restoreAsync(src);
         }
         reload();
+    }
+
+    private void restoreAsync(final Uri src) {
+        PmToast.show(this, "正在恢复…", Toast.LENGTH_SHORT);
+        new Thread(() -> {
+            String msg;
+            boolean ok;
+            int[] r = null;
+            try {
+                r = Backup.restore(this, src);
+                ok = true;
+                msg = "已恢复 " + r[0] + " 张照片" + (r[1] > 0 ? "、" + r[1] + " 个分组" : "");
+            } catch (Exception e) {
+                ok = false;
+                msg = "恢复失败：" + e.getMessage();
+            }
+            final boolean fOk = ok;
+            final String fMsg = msg;
+            runOnUiThread(() -> {
+                PmToast.show(this, fMsg, Toast.LENGTH_LONG);
+                if (fOk) { selected.clear(); reload(); }
+            });
+        }).start();
     }
 
     private void openEditor(Store.Photo p) {

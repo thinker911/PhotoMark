@@ -23,6 +23,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private Store.Photo photo;
     private AnnoView view;
     private ImageView undoIv, redoIv, trashIv, toolIcon, colorDot;
+    private SeekBar thick;
+    private boolean syncingThick = false;
     private int color = 0xFF38C6F4;
     private float stroke = 0.006f;
     private int toolIdx = 0;
@@ -168,21 +170,29 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         cur.setOnClickListener(v -> showToolPanel());
         row.addView(cur, clp);
 
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(100);
-        sb.setProgress(35);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) {
+        thick = new SeekBar(this);
+        thick.setMax(100);
+        thick.setProgress(strokeToProgress(stroke));
+        thick.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                if (syncingThick) return;
                 stroke = 0.002f + p / 100f * 0.016f;
                 view.stroke = stroke;
+                Anno sel = view.selected();
+                if (sel != null) {
+                    sel.stroke = stroke;
+                    view.invalidate();
+                }
             }
-            public void onStartTrackingTouch(SeekBar s) { }
+            public void onStartTrackingTouch(SeekBar s) {
+                if (view.selected() != null) view.pushUndo();   // 拖一次只压一帧撤销
+            }
             public void onStopTrackingTouch(SeekBar s) { }
         });
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(34), 1);
         slp.leftMargin = dp(4);
         slp.rightMargin = dp(10);
-        row.addView(sb, slp);
+        row.addView(thick, slp);
 
         colorDot = new ImageView(this);
         colorDot.setBackground(dot(color));
@@ -398,6 +408,20 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         if (toast) PmToast.show(this, TOOL_NAMES[idx]);
     }
 
+    private int strokeToProgress(float v) {
+        int p = Math.round((v - 0.002f) / 0.016f * 100f);
+        return Math.max(0, Math.min(100, p));
+    }
+
+    private void syncThick() {
+        Anno sel = view.selected();
+        if (sel == null) return;
+        syncingThick = true;
+        thick.setProgress(strokeToProgress(sel.stroke));
+        syncingThick = false;
+        stroke = sel.stroke;
+    }
+
     private void syncButtons() {
         undoIv.setAlpha(view.canUndo() ? 1f : 0.3f);
         redoIv.setAlpha(view.canRedo() ? 1f : 0.3f);
@@ -441,7 +465,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     public void onChanged() { syncButtons(); }
 
     @Override
-    public void onSelectionChanged(boolean has) { syncButtons(); }
+    public void onSelectionChanged(boolean has) { syncButtons(); syncThick(); }
 
     @Override
     public void onRequestText(final Anno target, final boolean edit) {

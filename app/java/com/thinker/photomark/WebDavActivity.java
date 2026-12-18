@@ -105,6 +105,7 @@ public class WebDavActivity extends Activity {
         keepVal.setText(sp.getInt("keep", 30) + " 份");
         keepVal.setTextColor(0xFF8A97A3);
         keepVal.setPadding(0, 0, dp(10), 0);
+        keepVal.setOnClickListener(v -> editKeep());
         TextView minus = PmUi.circleBtn(this, "−");
         TextView plus = PmUi.circleBtn(this, "＋");
         LinearLayout step = new LinearLayout(this);
@@ -191,13 +192,30 @@ public class WebDavActivity extends Activity {
         }
     }
 
+    /** ± 每次 10 份，范围 1–999 */
     private void stepKeep(int dir) {
-        int cur = sp.getInt("keep", 30);
-        int idx = 0;
-        for (int i = 0; i < KEEP.length; i++) if (KEEP[i] == cur) idx = i;
-        idx = Math.max(0, Math.min(KEEP.length - 1, idx + dir));
-        sp.edit().putInt("keep", KEEP[idx]).apply();
-        keepVal.setText(KEEP[idx] + " 份");
+        int cur = sp.getInt("keep", 30) + dir * 10;
+        cur = Math.max(1, Math.min(999, cur));
+        sp.edit().putInt("keep", cur).apply();
+        keepVal.setText(cur + " 份");
+    }
+
+    /** 手动输入保留份数 */
+    private void editKeep() {
+        final PmDialog[] h = new PmDialog[1];
+        h[0] = PmDialog.of(this).input(String.valueOf(sp.getInt("keep", 30)), "1–999")
+                .ok("确定", () -> {
+                    String v = h[0].editView == null ? "" : h[0].editView.getText().toString().trim();
+                    if (v.isEmpty()) return;
+                    int n;
+                    try { n = Integer.parseInt(v); }
+                    catch (Exception e) { PmToast.show(this, "请输入数字"); return; }
+                    n = Math.max(1, Math.min(999, n));
+                    sp.edit().putInt("keep", n).apply();
+                    keepVal.setText(n + " 份");
+                })
+                .cancel("取消", null);
+        h[0].show();
     }
 
     private void editValue(final String key, String title, String hint, final TextView show) {

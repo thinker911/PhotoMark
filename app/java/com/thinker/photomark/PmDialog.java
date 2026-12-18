@@ -74,8 +74,24 @@ public class PmDialog {
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setLayout(width(), ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
+            if (editView != null) {
+                // 带输入框时：显示即弹键盘
+                w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                        | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+            }
         }
         dlg.show();
+        if (editView != null) {
+            final EditText et = editView;
+            et.requestFocus();
+            et.setSelection(et.getText().length());
+            et.postDelayed(() -> {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) act.getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(et, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            }, 120);
+        }
     }
 
     private int dp(float v) { return (int) (v * act.getResources().getDisplayMetrics().density); }

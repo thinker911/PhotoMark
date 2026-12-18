@@ -401,12 +401,19 @@ public class MainActivity extends Activity {
             getSharedPreferences("pm", MODE_PRIVATE).edit()
                     .putString("cap_path", pendingFile.getAbsolutePath()).apply();
 
-            // 1) 先用系统媒体库的 Uri 交给相机（兼容性最好），2) 失败再退回 App 内 provider
-            Uri out = mediaCaptureUri(ts);
-            if (out == null) out = FileProviderX.uriFor(pendingFile);
+            // 1) 主路径：App 内实体文件（先建空文件再交出去，小米相机最认这个）
+            // 2) 备选：系统媒体库待定记录
+            File parent = pendingFile.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            if (!pendingFile.exists()) pendingFile.createNewFile();
+            Uri out = FileProviderX.uriFor(pendingFile);
+            if (out == null) out = mediaCaptureUri(ts);
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             i.putExtra(MediaStore.EXTRA_OUTPUT, out);
             i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                i.setClipData(android.content.ClipData.newRawUri("", out));
+            } catch (Exception ignored) { }
             startActivityForResult(i, REQ_CAMERA);
         } catch (Exception e) {
             toast("无法启动相机：" + e.getMessage());
@@ -465,6 +472,56 @@ public class MainActivity extends Activity {
         return dst;
     }
 
+    /** 相机只回缩略图（data 里是 Bitmap）时接住 */
+    private File bitmapFromData(Intent data) {
+        if (data == null) return null;
+        try {
+            Object o = data.getParcelableExtra("data");
+            android.graphics.Bitmap bm = o instanceof android.graphics.Bitmap
+                    ? (android.graphics.Bitmap) o : null;
+            if (bm == null) return null;
+            File dst = new File(Store.dirPhotos2(), "cap_" + System.currentTimeMillis() + ".jpg");
+            java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
+            bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out);
+            out.close();
+            if (dst.length() == 0) { dst.delete(); return null; }
+            return dst;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 拍照失败时给出人话原因，并落一份日志便于排查 */
+    private String captureDiag(int res, Intent data) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("返回码 ").append(res == RESULT_OK ? "OK" : String.valueOf(res));
+        boolean hasData = data != null;
+        sb.append("，data ").append(hasData ? "有" : "无");
+        File pf = pendingFile;
+        long sz = pf != null && pf.exists() ? pf.length() : -1;
+        sb.append("，文件 ").append(sz >= 0 ? sz + " 字节" : "未生成");
+        if (hasData) {
+            sb.append("，keys ");
+            android.os.Bundle ex = data.getExtras();
+            if (ex != null && !ex.isEmpty()) {
+                int i = 0;
+                for (String k : ex.keySet()) {
+                    if (i++ > 0) sb.append("/");
+                    sb.append(k);
+                    if (i >= 4) break;
+                }
+            } else sb.append("无");
+            sb.append("，uri ").append(data.getData() == null ? "无" : "有");
+        }
+        try {
+            File log = new File(getFilesDir(), "capture_debug.txt");
+            java.io.FileWriter w = new java.io.FileWriter(log, false);
+            w.write("time=" + new java.util.Date() + "\n" + sb + "\n");
+            w.close();
+        } catch (Exception ignored) { }
+        return sb.toString();
+    }
+
     private void pickPhoto() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -477,11 +534,20 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REQ_CAMERA) {
             // 以文件为准：部分 ROM 的相机确认后回传的 resultCode 不是 RESULT_OK
-            File f = copyCapture();
-            if (f == null || !f.exists() || f.length() == 0) f = pendingCaptureFile();
+            File f = null;
+            // 相机可能还没写完，等一会儿重试两次
+            for (int attempt = 0; attempt < 3 && f == null; attempt++) {
+                if (attempt > 0) {
+                    try { Thread.sleep(400); } catch (Exception ignored) { }
+                }
+                f = copyCapture();
+                if (f == null || !f.exists() || f.length() == 0) f = pendingCaptureFile();
+            }
             if (f == null || !f.exists() || f.length() == 0) f = copyReturnedUri(data);
+            if (f == null || !f.exists() || f.length() == 0) f = bitmapFromData(data);
             if (f == null || !f.exists() || f.length() == 0) {
-                toast(res == RESULT_OK ? "相机没有写入图片（0 字节），请重试" : "已取消拍照");
+                String why = captureDiag(res, data);
+                toast("没拿到照片：" + why);
             } else {
                 try {
                     Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);

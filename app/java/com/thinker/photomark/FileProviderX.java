@@ -50,9 +50,26 @@ public class FileProviderX extends android.content.ContentProvider {
     @Override
     public String getType(Uri uri) { return "image/jpeg"; }
 
+    /** 相机常会查 _display_name / _size，回 null 会被判成不可写，这里给个最小实现 */
     @Override
     public android.database.Cursor query(Uri uri, String[] projection, String selection,
-                                         String[] selectionArgs, String sortOrder) { return null; }
+                                         String[] selectionArgs, String sortOrder) {
+        File f = resolve(uri);
+        if (f == null) return null;
+        String[] cols = projection != null && projection.length > 0 ? projection
+                : new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+                android.provider.OpenableColumns.SIZE};
+        android.database.MatrixCursor c = new android.database.MatrixCursor(cols);
+        Object[] row = new Object[cols.length];
+        for (int i = 0; i < cols.length; i++) {
+            String col = cols[i];
+            if (android.provider.OpenableColumns.DISPLAY_NAME.equals(col)) row[i] = f.getName();
+            else if (android.provider.OpenableColumns.SIZE.equals(col)) row[i] = f.exists() ? f.length() : 0L;
+            else row[i] = null;
+        }
+        c.addRow(row);
+        return c;
+    }
 
     @Override
     public Uri insert(Uri uri, android.content.ContentValues values) { return null; }

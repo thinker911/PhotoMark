@@ -64,7 +64,11 @@ public class CameraActivity extends Activity {
     private int sensorOrientation = 90;
     private Rect activeArray;
     private float maxZoom = 1f;
+    private float minZoom = 1f;
+    private boolean ratioMode = false;   // 用 CONTROL_ZOOM_RATIO（逻辑相机，可跨到超广角）
     private float zoom = 1f;
+    private long lastZoomAt = 0;
+    private Runnable zoomTask;
     private Size previewSize, picSize;
 
     private HandlerThread thread;
@@ -168,8 +172,12 @@ public class CameraActivity extends Activity {
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             public boolean onScale(ScaleGestureDetector d) {
-                setDisplayZoom(displayZoom() * d.getScaleFactor());
+                setDisplayZoom(displayZoom() * d.getScaleFactor(), false);
                 return true;
+            }
+
+            public void onScaleEnd(ScaleGestureDetector d) {
+                buildZoomChips();
             }
         });
         tv.setOnTouchListener((v, e) -> pinch.onTouchEvent(e));
@@ -199,13 +207,19 @@ public class CameraActivity extends Activity {
         };
     }
 
-    /** 倍率胶囊：当前档高亮；0.7 仅在检测到超广角时显示 */
+    /** 是否具备 0.7x 能力：逻辑相机变焦下探到 0.7，或有独立超广角镜头 */
+    private boolean canWide() {
+        if (ratioMode) return minZoom <= 0.75f;
+        return wideId != null;
+    }
+
+    /** 倍率胶囊：当前档高亮；0.7 仅在设备真能拍到更广画面时显示 */
     private void buildZoomChips() {
         if (zoomRow == null) return;
         zoomRow.removeAllViews();
         float shown = displayZoom();
         for (float f : zoomPresets) {
-            if (f < 1f && wideId == null) continue;   // 没有超广角就不给 0.7
+            if (f < 1f && !canWide()) continue;   // 拍不到更广就不放这个按钮
             if (f > maxZoom + 0.01f) continue;
             TextView t = new TextView(this);
             boolean on = Math.abs(f - shown) < 0.06f;
@@ -221,27 +235,50 @@ public class CameraActivity extends Activity {
 
     /** 当前实际显示倍率 */
     private float displayZoom() {
-        return baseZoom * zoom;
+        return ratioMode ? zoom : baseZoom * zoom;
     }
 
-    /** 按显示倍率切换：<1 需要超广角，其余用主摄 */
     private void setDisplayZoom(float target) {
-        boolean needWide = target < 1f - 0.01f;
-        if (needWide && wideId == null) return;
-        float wantBase = needWide ? 0.7f : 1f;
-        float wantZoom = Math.max(1f, Math.min(maxZoom, target / wantBase));
+        setDisplayZoom(target, true);
+    }
 
-        boolean lensChange = needWide != preferWide;
-        preferWide = needWide;
-        baseZoom = wantBase;
-        zoom = wantZoom;
-
-        if (lensChange) {
-            closeCamera();
-            openCamera();
+    /** 按显示倍率切换：优先走逻辑相机变焦比例，其次切独立超广角镜头 */
+    private void setDisplayZoom(float target, boolean rebuild) {
+        float lo = canWide() ? 0.7f : 1f;
+        target = Math.max(lo, Math.min(maxZoom, target));
+        if (ratioMode) {
+            zoom = target;
+            baseZoom = 1f;
         } else {
-            buildZoomChips();
+            boolean needWide = target < 0.99f;
+            if (needWide && wideId == null) return;
+            float wantBase = needWide ? 0.7f : 1f;
+            float wantZoom = Math.max(1f, Math.min(maxZoom, target / wantBase));
+            boolean lensChange = needWide != preferWide;
+            preferWide = needWide;
+            baseZoom = wantBase;
+            zoom = wantZoom;
+            if (lensChange) {
+                closeCamera();
+                openCamera();
+                return;
+            }
+        }
+        if (rebuild) buildZoomChips();
+        applyPreviewThrottled();
+    }
+
+    /** 变焦时限制请求频率：太密会顿 */
+    private void applyPreviewThrottled() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (bg == null) { applyPreview(); return; }
+        if (now - lastZoomAt > 70) {
+            lastZoomAt = now;
             applyPreview();
+        } else {
+            if (zoomTask == null) zoomTask = this::applyPreview;
+            bg.removeCallbacks(zoomTask);
+            bg.postDelayed(zoomTask, 70);
         }
     }
 
@@ -311,8 +348,20 @@ public class CameraActivity extends Activity {
             Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
             sensorOrientation = so == null ? 90 : so;
             activeArray = ch.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            ratioMode = false;
+            minZoom = 1f;
             Float mz = ch.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
             maxZoom = mz == null ? 1f : Math.max(1f, mz);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                try {
+                    android.util.Range<Float> zr = ch.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                    if (zr != null && zr.getUpper() != null && zr.getUpper() > 1.0001f) {
+                        ratioMode = true;
+                        minZoom = Math.max(0.5f, zr.getLower());
+                        maxZoom = zr.getUpper();
+                    }
+                } catch (Throwable ignored) { }
+            }
             zoom = 1f;
             runOnUiThread(this::buildZoomChips);
 
@@ -389,15 +438,15 @@ public class CameraActivity extends Activity {
     }
 
     private Size chooseSize(Size[] sizes, int maxW, int maxH) {
-        Size best = sizes[0];
-        long bestArea = Long.MAX_VALUE;
+        Size best = null;
+        long bestArea = -1;
         for (Size s : sizes) {
             if (s.getWidth() <= maxW && s.getHeight() <= maxH) {
                 long a = (long) s.getWidth() * s.getHeight();
-                if (a < bestArea) { bestArea = a; best = s; }
+                if (a > bestArea) { bestArea = a; best = s; }
             }
         }
-        return best;
+        return best == null ? sizes[0] : best;
     }
 
     private Size choosePic(Size[] sizes) {
@@ -445,8 +494,12 @@ public class CameraActivity extends Activity {
             b.set(CaptureRequest.FLASH_MODE, flashOn
                     ? CameraCharacteristics.FLASH_MODE_SINGLE
                     : CameraCharacteristics.FLASH_MODE_OFF);
-            Rect crop = cropFor(zoom);
-            if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            if (ratioMode) {
+                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
+            } else {
+                Rect crop = cropFor(zoom);
+                if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            }
             session.setRepeatingRequest(b.build(), null, bg);
             applyTransform();
         } catch (Exception ignored) { }
@@ -457,22 +510,38 @@ public class CameraActivity extends Activity {
         return ((sensorOrientation - deviceDeg) + 360) % 360;
     }
 
-    /** 预览按拍摄方向旋转并居中裁切铺满（与系统相机一致的铺满方式） */
+    /** 预览旋转角：传感器基准角 + 屏幕旋转（前摄反向），不跟随手势抖动 */
+    private int previewRot() {
+        int dr = 0;
+        try {
+            dr = getWindowManager().getDefaultDisplay().getRotation() * 90;
+        } catch (Exception ignored) { }
+        int r = facing == CameraCharacteristics.LENS_FACING_FRONT
+                ? (sensorOrientation + dr) % 360
+                : (sensorOrientation - dr + 360) % 360;
+        return ((r % 360) + 360) % 360;
+    }
+
+    /** TextureView 的变换矩阵是「屏幕坐标 → 纹理坐标」，所以旋转要取反向 */
     private void applyTransform() {
         if (tv == null || previewSize == null) return;
         int vw = tv.getWidth(), vh = tv.getHeight();
         if (vw == 0 || vh == 0) return;
-        int rot = jpegRotation();
+        float bw = previewSize.getWidth(), bh = previewSize.getHeight();
+        int rot = previewRot();
+        boolean swap = (rot % 180) != 0;
+        float cw = swap ? bh : bw;   // 旋转后内容的宽高
+        float ch = swap ? bw : bh;
+        float s = Math.max(vw / cw, vh / ch);   // cover 缩放，保证铺满
+
         Matrix m = new Matrix();
-        RectF viewRect = new RectF(0, 0, vw, vh);
-        RectF bufferRect = new RectF(0, 0, previewSize.getHeight(), previewSize.getWidth());
-        bufferRect.offsetTo(vw / 2f - bufferRect.width() / 2f,
-                vh / 2f - bufferRect.height() / 2f);
-        m.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL);
-        float scale = Math.max(vh / bufferRect.height(), vw / bufferRect.width());
-        m.postScale(scale, scale, vw / 2f, vh / 2f);
-        m.postRotate(rot == 0 ? 0 : (rot == 90 ? 90 : (rot == 180 ? 180 : 270)),
-                vw / 2f, vh / 2f);
+        m.postTranslate(-vw / 2f, -vh / 2f);    // 移到视口中心
+        m.postScale(1f / s, 1f / s);            // 反向缩放
+        if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+            m.postScale(-1f, 1f);               // 前摄左右镜像
+        }
+        m.postRotate(-rot);                     // 取反，屏幕上才正向
+        m.postTranslate(bw / 2f, bh / 2f);      // 回到纹理中心
         tv.setTransform(m);
     }
 
@@ -492,8 +561,12 @@ public class CameraActivity extends Activity {
             b.set(CaptureRequest.FLASH_MODE, flashOn
                     ? CameraCharacteristics.FLASH_MODE_SINGLE
                     : CameraCharacteristics.FLASH_MODE_OFF);
-            Rect crop = cropFor(zoom);
-            if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            if (ratioMode) {
+                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
+            } else {
+                Rect crop = cropFor(zoom);
+                if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            }
             b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
         } catch (Exception e) {
@@ -534,6 +607,22 @@ public class CameraActivity extends Activity {
         device = null;
         try { if (reader != null) reader.close(); } catch (Exception ignored) { }
         reader = null;
+    }
+
+    /** 手机转向：窗口跟着转，预览与胶囊一起重新布局 */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration cfg) {
+        super.onConfigurationChanged(cfg);
+        if (tv != null) {
+            tv.post(() -> {
+                if (previewSize != null) {
+                    tv.getSurfaceTexture().setDefaultBufferSize(previewSize.getWidth(),
+                            previewSize.getHeight());
+                }
+                applyTransform();
+                buildZoomChips();
+            });
+        }
     }
 
     @Override

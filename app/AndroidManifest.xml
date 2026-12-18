@@ -25,7 +25,8 @@
         <activity android:name=".EditorActivity" android:exported="false" />
         <activity android:name=".CatActivity" android:exported="false" />
         <activity android:name=".CameraActivity" android:exported="false"
-            android:screenOrientation="portrait"
+            android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <activity android:name=".WebDavActivity"
             android:exported="false" />

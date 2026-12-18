@@ -158,7 +158,11 @@ public class SettingsActivity extends Activity {
         LinearLayout about = new LinearLayout(this);
         about.setGravity(Gravity.CENTER);
         TextView ver = new TextView(this);
-        ver.setText("PhotoMark · 1.0.04");
+        String vname = "1.0.0";
+        try {
+            vname = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) { }
+        ver.setText("PhotoMark · " + vname);
         ver.setTextSize(11);
         ver.setTextColor(0xFF3E4B57);
         about.addView(ver);

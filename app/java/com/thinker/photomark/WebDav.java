@@ -96,6 +96,7 @@ public class WebDav {
     /** 上传文件；返回 null 表示成功，否则为错误描述 */
     public static String put(String url, String user, String pass, File file, String remoteName) {
         try {
+            if (probe(url, user, pass) == 404) mkdir(url, user, pass);   // 有目录就直接传
             HttpURLConnection c = (HttpURLConnection) new URL(join(url, remoteName)).openConnection();
             c.setRequestMethod("PUT");
             c.setRequestProperty("Authorization", auth(user, pass));
@@ -137,6 +138,51 @@ public class WebDav {
             return null;
         } catch (Exception e) {
             return "下载失败：" + e.getMessage();
+        }
+    }
+
+    /** 只看状态码探测（PROPFIND Depth:0）；-1 表示网络异常 */
+    public static int probe(String url, String user, String pass) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url.endsWith("/") ? url : url + "/").openConnection();
+            c.setRequestMethod("PROPFIND");
+            c.setRequestProperty("Authorization", auth(user, pass));
+            c.setRequestProperty("Depth", "0");
+            c.setRequestProperty("Content-Type", "application/xml; charset=utf-8");
+            c.setDoOutput(true);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            String body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
+                    + "<d:resourcetype/></d:prop></d:propfind>";
+            try (OutputStream os = c.getOutputStream()) { os.write(body.getBytes("UTF-8")); }
+            int code = c.getResponseCode();
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) { byte[] b = new byte[2048]; while (in.read(b) > 0) { } }
+            }
+            return code;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 建目录；已存在（405/301 等）视为成功 */
+    public static boolean mkdir(String url, String user, String pass) {
+        try {
+            String u = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+            c.setRequestMethod("MKCOL");
+            c.setRequestProperty("Authorization", auth(user, pass));
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setDoOutput(true);
+            c.getOutputStream().close();
+            int code = c.getResponseCode();
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) { byte[] b = new byte[1024]; while (in.read(b) > 0) { } }
+            }
+            return code == 201 || code == 405 || code == 301 || code == 302 || code == 200 || code == 204;
+        } catch (Exception e) {
+            return false;
         }
     }
 

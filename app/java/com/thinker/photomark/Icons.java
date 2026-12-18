@@ -1,0 +1,156 @@
+package com.thinker.photomark;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+
+/** 用代码画图标，避免引入图片资源与第三方库；线宽统一 1.7/16 */
+public class Icons {
+    public static final int CAMERA = 0, GALLERY = 1, BACK = 2, UNDO = 3, REDO = 4,
+            SAVE = 5, TRASH = 6, MORE = 7, SEARCH = 8, GRID = 9,
+            T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
+            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20;
+
+    public static Bitmap make(Context c, int type, int color, int sizePx) {
+        int s = sizePx;
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        float u = s / 24f;                     // 以 24 网格设计
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.7f * u);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        Paint f = new Paint(p);
+        f.setStyle(Paint.Style.FILL);
+        RectF r;
+
+        switch (type) {
+            case CAMERA:
+                r = new RectF(2.5f * u, 6.5f * u, 21.5f * u, 19.5f * u);
+                cv.drawRoundRect(r, 3 * u, 3 * u, p);
+                cv.drawCircle(12 * u, 13 * u, 3.6f * u, p);
+                cv.drawLine(9 * u, 6.5f * u, 10 * u, 4 * u, p);
+                cv.drawLine(10 * u, 4 * u, 14 * u, 4 * u, p);
+                cv.drawLine(14 * u, 4 * u, 15 * u, 6.5f * u, p);
+                break;
+            case GALLERY:
+                cv.drawRoundRect(new RectF(3 * u, 5 * u, 21 * u, 19 * u), 3 * u, 3 * u, p);
+                cv.drawCircle(8.5f * u, 9.5f * u, 1.6f * u, f);
+                {
+                    Path pa = new Path();
+                    pa.moveTo(4.5f * u, 17.5f * u);
+                    pa.lineTo(10 * u, 11.5f * u);
+                    pa.lineTo(14 * u, 15.5f * u);
+                    pa.lineTo(16.5f * u, 13 * u);
+                    pa.lineTo(20 * u, 17.5f * u);
+                    cv.drawPath(pa, p);
+                }
+                break;
+            case BACK:
+                cv.drawLine(14.5f * u, 5 * u, 7.5f * u, 12 * u, p);
+                cv.drawLine(7.5f * u, 12 * u, 14.5f * u, 19 * u, p);
+                break;
+            case UNDO:
+                cv.drawArc(new RectF(5 * u, 6 * u, 19 * u, 19 * u), 195, 150, false, p);
+                cv.drawLine(5.2f * u, 6.6f * u, 5.2f * u, 11.6f * u, p);
+                cv.drawLine(5.2f * u, 11.6f * u, 10 * u, 11.2f * u, p);
+                break;
+            case REDO:
+                cv.drawArc(new RectF(5 * u, 6 * u, 19 * u, 19 * u), 195, -150, false, p);
+                cv.drawLine(18.8f * u, 6.6f * u, 18.8f * u, 11.6f * u, p);
+                cv.drawLine(18.8f * u, 11.6f * u, 14 * u, 11.2f * u, p);
+                break;
+            case SAVE:
+                cv.drawLine(4 * u, 12.5f * u, 9.5f * u, 18 * u, p);
+                cv.drawLine(9.5f * u, 18 * u, 20 * u, 7 * u, p);
+                break;
+            case TRASH:
+                cv.drawLine(4.5f * u, 7 * u, 19.5f * u, 7 * u, p);
+                cv.drawLine(9.5f * u, 7 * u, 10.2f * u, 4.6f * u, p);
+                cv.drawLine(10.2f * u, 4.6f * u, 13.8f * u, 4.6f * u, p);
+                cv.drawLine(13.8f * u, 4.6f * u, 14.5f * u, 7 * u, p);
+                cv.drawRoundRect(new RectF(6.5f * u, 7 * u, 17.5f * u, 19.5f * u), 2 * u, 2 * u, p);
+                break;
+            case MORE:
+                cv.drawCircle(6 * u, 12 * u, 1.5f * u, f);
+                cv.drawCircle(12 * u, 12 * u, 1.5f * u, f);
+                cv.drawCircle(18 * u, 12 * u, 1.5f * u, f);
+                break;
+            case SEARCH:
+                cv.drawCircle(10.5f * u, 10.5f * u, 5.5f * u, p);
+                cv.drawLine(14.8f * u, 14.8f * u, 19.5f * u, 19.5f * u, p);
+                break;
+            case GRID:
+                for (int i = 0; i < 2; i++)
+                    for (int j = 0; j < 2; j++)
+                        cv.drawRoundRect(new RectF((4 + i * 8.5f) * u, (4 + j * 8.5f) * u,
+                                (11 + i * 8.5f) * u, (11 + j * 8.5f) * u), 2 * u, 2 * u, p);
+                break;
+            case T_ARROW:
+                cv.drawLine(5 * u, 18 * u, 17.5f * u, 7 * u, p);
+                cv.drawLine(17.5f * u, 7 * u, 12.5f * u, 7.4f * u, p);
+                cv.drawLine(17.5f * u, 7 * u, 17 * u, 12 * u, p);
+                break;
+            case T_DIM:
+                cv.drawLine(4 * u, 12 * u, 20 * u, 12 * u, p);
+                cv.drawLine(4 * u, 8.5f * u, 4 * u, 15.5f * u, p);
+                cv.drawLine(20 * u, 8.5f * u, 20 * u, 15.5f * u, p);
+                cv.drawLine(4 * u, 12 * u, 7.5f * u, 10 * u, p);
+                cv.drawLine(4 * u, 12 * u, 7.5f * u, 14 * u, p);
+                cv.drawLine(20 * u, 12 * u, 16.5f * u, 10 * u, p);
+                cv.drawLine(20 * u, 12 * u, 16.5f * u, 14 * u, p);
+                break;
+            case T_RECT:
+                cv.drawRoundRect(new RectF(4 * u, 6 * u, 20 * u, 18 * u), 2 * u, 2 * u, p);
+                break;
+            case T_CIRCLE:
+                cv.drawCircle(12 * u, 12 * u, 7.5f * u, p);
+                break;
+            case T_TEXTBOX:
+                cv.drawRoundRect(new RectF(4 * u, 6 * u, 20 * u, 18 * u), 2 * u, 2 * u, p);
+                cv.drawLine(8 * u, 9.5f * u, 16 * u, 9.5f * u, p);
+                cv.drawLine(12 * u, 9.5f * u, 12 * u, 15 * u, p);
+                break;
+            case T_TEXT:
+                cv.drawLine(5 * u, 6.5f * u, 19 * u, 6.5f * u, p);
+                cv.drawLine(12 * u, 6.5f * u, 12 * u, 18.5f * u, p);
+                cv.drawLine(8.5f * u, 18.5f * u, 15.5f * u, 18.5f * u, p);
+                break;
+            case T_PEN:
+                cv.drawLine(5 * u, 19 * u, 8 * u, 18 * u, p);
+                cv.drawLine(8 * u, 18 * u, 18.5f * u, 7.5f * u, p);
+                cv.drawLine(18.5f * u, 7.5f * u, 15.5f * u, 5 * u, p);
+                cv.drawLine(15.5f * u, 5 * u, 5 * u, 15.5f * u, p);
+                cv.drawLine(5 * u, 15.5f * u, 5 * u, 19 * u, p);
+                break;
+            case T_MOSAIC:
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++)
+                        if ((i + j) % 2 == 0)
+                            cv.drawRect(new RectF((4 + i * 5.4f) * u, (4 + j * 5.4f) * u,
+                                    (4 + i * 5.4f + 5.4f) * u, (4 + j * 5.4f + 5.4f) * u), f);
+                break;
+            case PLUS:
+                cv.drawLine(12 * u, 5 * u, 12 * u, 19 * u, p);
+                cv.drawLine(5 * u, 12 * u, 19 * u, 12 * u, p);
+                break;
+            case PENCIL:
+                cv.drawLine(5 * u, 19 * u, 7.5f * u, 18.2f * u, p);
+                cv.drawLine(7.5f * u, 18.2f * u, 18 * u, 7.7f * u, p);
+                cv.drawLine(18 * u, 7.7f * u, 15.8f * u, 5.5f * u, p);
+                cv.drawLine(15.8f * u, 5.5f * u, 5.3f * u, 16 * u, p);
+                cv.drawLine(5.3f * u, 16 * u, 5 * u, 19 * u, p);
+                break;
+            case CHECK:
+                cv.drawLine(5 * u, 12.5f * u, 10 * u, 17.5f * u, p);
+                cv.drawLine(10 * u, 17.5f * u, 19 * u, 6.5f * u, p);
+                break;
+        }
+        return b;
+    }
+}

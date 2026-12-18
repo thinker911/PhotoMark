@@ -19,6 +19,7 @@ public class Anno {
             TEXT = 4, PEN = 5, MOSAIC = 6;
 
     public int type;
+    public boolean box = true;      // 文字是否带圆角框+指示箭头
     public float x1, y1, x2, y2;      // 起点/终点 或 外接框
     public int color = 0xFF38C6F4;
     public float stroke = 0.006f;      // 相对短边
@@ -30,6 +31,7 @@ public class Anno {
         try {
             JSONObject o = new JSONObject();
             o.put("t", type);
+        if (type == TEXT) o.put("box", box);
             o.put("x1", x1); o.put("y1", y1); o.put("x2", x2); o.put("y2", y2);
             o.put("c", color); o.put("s", stroke);
             o.put("tx", text); o.put("v", value);
@@ -45,6 +47,7 @@ public class Anno {
     public static Anno fromJson(JSONObject o) {
         Anno a = new Anno();
         a.type = o.optInt("t");
+        a.box = o.optBoolean("box", true);
         a.x1 = (float) o.optDouble("x1"); a.y1 = (float) o.optDouble("y1");
         a.x2 = (float) o.optDouble("x2"); a.y2 = (float) o.optDouble("y2");
         a.color = o.optInt("c", 0xFF38C6F4);
@@ -208,8 +211,8 @@ public class Anno {
         float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
         RectF r = new RectF(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by));
         float rad = Math.min(w, h) * 0.02f;
-        c.drawRoundRect(r, rad, rad, f);
-        c.drawRoundRect(r, rad, rad, s);
+        if (box) c.drawRoundRect(r, rad, rad, f);
+        if (box) c.drawRoundRect(r, rad, rad, s);
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setColor(color);
         t.setTextAlign(Paint.Align.CENTER);
@@ -220,6 +223,7 @@ public class Anno {
         for (int i = 0; i < lines.length; i++) {
             c.drawText(lines[i], r.centerX(), startY + i * lh, t);
         }
+        if (!box) return;
         // 指示箭头：从框边中点指向图片外
         float ex = r.centerX() + r.width() * 0.55f, ey = r.top - r.height() * 0.35f;
         Paint ap = new Paint(s);

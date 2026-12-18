@@ -6,7 +6,8 @@ JAR=$SDK/platforms/android-33/android.jar
 JAVA=/home/user/jdk17/bin/java
 JAVAC=/home/user/jdk17/bin/javac
 KEYTOOL=/home/user/jdk17/bin/keytool
-VER=1.0.0
+VER=1.0.1
+VC=2
 OUT=build
 PKG=com.thinker.photomark
 rm -rf $OUT && mkdir -p $OUT/compiled $OUT/gen $OUT/classes
@@ -19,7 +20,7 @@ $BT/aapt2 link -o $OUT/base.apk -I $JAR \
   --manifest AndroidManifest.xml \
   --java $OUT/gen \
   --min-sdk-version 26 --target-sdk-version 33 \
-  --version-code 1 --version-name ${VER} \
+  --version-code ${VC} --version-name ${VER} \
   -R $OUT/compiled/res.zip --auto-add-overlay
 
 echo "[3/7] javac"

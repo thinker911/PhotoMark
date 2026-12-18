@@ -86,29 +86,35 @@ public class MainActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(pad, dp(10), dp(8), dp(6));
 
+        LinearLayout searchBox = new LinearLayout(this);
+        searchBox.setOrientation(LinearLayout.HORIZONTAL);
+        searchBox.setGravity(Gravity.CENTER_VERTICAL);
+        searchBox.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
+        ImageView sIcon = new ImageView(this);
+        sIcon.setImageBitmap(Icons.make(this, Icons.SEARCH, 0xFF7A8794, dp(18)));
+        searchBox.addView(sIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        ((LinearLayout.LayoutParams) sIcon.getLayoutParams()).leftMargin = dp(13);
+
         EditText search = new EditText(this);
         search.setHint("搜索分组");
         search.setHintTextColor(0xFF7A8794);
         search.setTextColor(0xFFF2F6F9);
         search.setTextSize(14);
         search.setSingleLine();
-        search.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
-        search.setPadding(dp(14), dp(9), dp(14), dp(9));
+        search.setBackgroundColor(0x00000000);
+        search.setPadding(dp(9), dp(9), dp(12), dp(9));
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
             public void afterTextChanged(Editable s) { query = s.toString().trim(); reload(); }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        top.addView(search, lp);
+        searchBox.addView(search, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        top.addView(searchBox, new LinearLayout.LayoutParams(0, dp(44), 1));
 
-        TextView menu = new TextView(this);
-        menu.setText("⋮");
-        menu.setTextColor(0xFFF2F6F9);
-        menu.setTextSize(22);
-        menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(14), dp(4), dp(10), dp(4));
+        ImageView menu = new ImageView(this);
+        menu.setImageBitmap(Icons.make(this, Icons.MORE, 0xFFF2F6F9, dp(22)));
+        menu.setPadding(dp(12), dp(11), dp(8), dp(11));
         menu.setOnClickListener(v -> showMenu(menu));
         top.addView(menu);
         root.addView(top);
@@ -117,12 +123,12 @@ public class MainActivity extends Activity {
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setPadding(pad, dp(6), pad, dp(10));
-        cards.addView(actionCard("拍照标注", "调用系统相机", this::takePhoto),
-                new LinearLayout.LayoutParams(0, dp(84), 1));
+        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "调用系统相机", this::takePhoto),
+                new LinearLayout.LayoutParams(0, dp(88), 1));
         View sp = new View(this);
         cards.addView(sp, new LinearLayout.LayoutParams(dp(12), 1));
-        cards.addView(actionCard("图片标注", "从相册导入", this::pickPhoto),
-                new LinearLayout.LayoutParams(0, dp(84), 1));
+        cards.addView(actionCard(Icons.GALLERY, "图片标注", "从相册导入", this::pickPhoto),
+                new LinearLayout.LayoutParams(0, dp(88), 1));
         root.addView(cards);
 
         // 分类胶囊
@@ -141,8 +147,8 @@ public class MainActivity extends Activity {
 
         grid = new GridView(this);
         grid.setNumColumns(3);
-        grid.setHorizontalSpacing(dp(4));
-        grid.setVerticalSpacing(dp(4));
+        grid.setHorizontalSpacing(dp(7));
+        grid.setVerticalSpacing(dp(7));
         grid.setPadding(pad, 0, pad, dp(20));
         grid.setClipToPadding(false);
         adapter = new GridAdapter();
@@ -188,23 +194,39 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private View actionCard(String title, String sub, Runnable r) {
+    private View actionCard(int icon, String title, String sub, Runnable r) {
         LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(14), 0, dp(12), 0);
         l.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+
+        FrameLayout ic = new FrameLayout(this);
+        ic.setBackground(round(0x1F38C6F4, dp(11), dp(1), 0x3338C6F4));
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(Icons.make(this, icon, 0xFF38C6F4, dp(20)));
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(20), dp(20));
+        ilp.gravity = Gravity.CENTER;
+        ic.addView(iv, ilp);
+        l.addView(ic, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(11), 0, 0, 0);
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextColor(0xFFF2F6F9);
-        t.setTextSize(15);
+        t.setTextSize(14);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         TextView s = new TextView(this);
         s.setText(sub);
         s.setTextColor(0xFF8A97A3);
-        s.setTextSize(11);
-        s.setPadding(0, dp(4), 0, 0);
-        l.addView(t);
-        l.addView(s);
+        s.setTextSize(10.5f);
+        s.setPadding(0, dp(3), 0, 0);
+        col.addView(t);
+        col.addView(s);
+        l.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
         l.setOnClickListener(v -> r.run());
         return l;
     }
@@ -359,7 +381,15 @@ public class MainActivity extends Activity {
                 filter = g.id; selected.clear(); reload();
             }));
         }
-        View manage = chip("四宫格", false, () -> startActivity(new Intent(this, CatActivity.class)));
+        ImageView gridIcon = new ImageView(this);
+        gridIcon.setImageBitmap(Icons.make(this, Icons.GRID, 0xFF8A97A3, dp(17)));
+        gridIcon.setPadding(dp(11), dp(7), dp(11), dp(7));
+        gridIcon.setBackground(round(0xFF141A21, dp(14), dp(1), 0x1AFFFFFF));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(39), dp(33));
+        glp.leftMargin = dp(6);
+        gridIcon.setLayoutParams(glp);
+        View manage = gridIcon;
+        gridIcon.setOnClickListener(v -> startActivity(new Intent(this, CatActivity.class)));
         chipRow.addView(manage);
     }
 
@@ -459,7 +489,8 @@ public class MainActivity extends Activity {
 
             ImageView iv = new ImageView(MainActivity.this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackgroundColor(0xFF161B22);
+            iv.setBackground(round(0xFF161B22, dp(14), 0, 0));
+            iv.setClipToOutline(true);
             iv.setLayoutParams(new FrameLayout.LayoutParams(side, side));
             Store.Photo p = current.get(i);
             iv.setImageBitmap(Store.decodeSampled(p.file(), 480));
@@ -467,7 +498,7 @@ public class MainActivity extends Activity {
 
             if (selected.contains(p.id)) {
                 View ov = new View(MainActivity.this);
-                ov.setBackgroundColor(0x6638C6F4);
+                ov.setBackground(round(0x6638C6F4, dp(14), dp(2), 0xFF38C6F4));
                 ov.setLayoutParams(new FrameLayout.LayoutParams(side, side));
                 f.addView(ov);
                 TextView ck = new TextView(MainActivity.this);

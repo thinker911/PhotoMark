@@ -30,6 +30,7 @@ public class AnnoView extends View {
     public int tool = Anno.ARROW;
     public int color = 0xFF38C6F4;
     public float stroke = 0.006f;
+    public boolean boxTool = true;
 
     private Anno active;
     private boolean moving;
@@ -157,6 +158,7 @@ public class AnnoView extends View {
                     active.type = tool;
                     active.color = color;
                     active.stroke = stroke;
+                    active.box = boxTool;
                     active.x1 = nx(x); active.y1 = ny(y);
                     active.x2 = nx(x); active.y2 = ny(y);
                     if (tool == Anno.PEN) {

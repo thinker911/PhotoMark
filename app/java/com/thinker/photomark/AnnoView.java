@@ -152,9 +152,13 @@ public class AnnoView extends View {
         if (bmp == null) return;
         RectF r = imgRect();
         c.drawBitmap(bmp, null, r, bg);
+        // 标注坐标是相对图片的，横图留边时必须先平移到图片左上角
+        c.save();
+        c.translate(r.left, r.top);
         for (Anno a : annos) a.draw(c, r.width(), r.height(), bmp);
         if (active != null && !annos.contains(active) && activeVisible)
             active.draw(c, r.width(), r.height(), bmp);
+        c.restore();
         if (selected != null && annos.contains(selected)) drawSelection(c, r);
     }
 

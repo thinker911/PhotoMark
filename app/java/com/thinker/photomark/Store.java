@@ -236,7 +236,44 @@ public class Store {
         while (Math.max(o.outWidth, o.outHeight) / s > maxSide) s *= 2;
         BitmapFactory.Options o2 = new BitmapFactory.Options();
         o2.inSampleSize = s;
-        return BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+        Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+        return fixExif(f, bmp);
+    }
+
+    /** 按 EXIF 方向把图转正，避免竖拍照片被当成横图显示 */
+    private static Bitmap fixExif(File f, Bitmap bmp) {
+        if (bmp == null) return null;
+        try {
+            android.media.ExifInterface ex = new android.media.ExifInterface(f.getAbsolutePath());
+            int o = ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL);
+            if (o == android.media.ExifInterface.ORIENTATION_NORMAL
+                    || o == android.media.ExifInterface.ORIENTATION_UNDEFINED) return bmp;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            switch (o) {
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90:
+                    m.postRotate(90); break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180:
+                    m.postRotate(180); break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270:
+                    m.postRotate(270); break;
+                case android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                    m.postScale(-1, 1); break;
+                case android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                    m.postScale(1, -1); break;
+                case android.media.ExifInterface.ORIENTATION_TRANSPOSE:
+                    m.postRotate(90); m.postScale(-1, 1); break;
+                case android.media.ExifInterface.ORIENTATION_TRANSVERSE:
+                    m.postRotate(270); m.postScale(-1, 1); break;
+                default:
+                    return bmp;
+            }
+            Bitmap r = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (r != bmp) bmp.recycle();
+            return r;
+        } catch (Exception e) {
+            return bmp;
+        }
     }
 
     public static final String[] GROUP_COLORS = {"#38C6F4"};

@@ -7,9 +7,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
-import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
-import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
@@ -24,6 +23,8 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Size;
 import android.view.Gravity;
+import android.view.OrientationEventListener;
+import android.view.ScaleGestureDetector;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -37,16 +38,16 @@ import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * 内置相机（Camera2）：自己取景、自己快门、自己存文件，
- * 不再把拍照交给系统相机，避免各家 ROM 对 EXTRA_OUTPUT 的兼容坑。
+ * 内置相机（Camera2）：自己取景、自己快门、自己存文件。
+ * 支持双指/按钮变焦，按手机方向自动把照片转正。
  */
 public class CameraActivity extends Activity {
 
     private TextureView tv;
-    private TextView flashBtn;
-    private FrameLayout root;
+    private TextView flashBtn, zoomLabel;
 
     private CameraManager cm;
     private CameraDevice device;
@@ -55,6 +56,9 @@ public class CameraActivity extends Activity {
     private String camId;
     private int facing = CameraCharacteristics.LENS_FACING_BACK;
     private int sensorOrientation = 90;
+    private Rect activeArray;
+    private float maxZoom = 1f;
+    private float zoom = 1f;
     private Size previewSize, picSize;
 
     private HandlerThread thread;
@@ -62,12 +66,17 @@ public class CameraActivity extends Activity {
     private boolean taking;
     private File outFile;
 
+    private boolean flashOn = false;   // 闪光灯默认关闭
+    private int deviceDeg = 0;         // 手机相对自然竖屏的顺时针角度
+    private OrientationEventListener orient;
+    private ScaleGestureDetector pinch;
+
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        root = new FrameLayout(this);
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
 
         tv = new TextureView(this);
@@ -87,10 +96,10 @@ public class CameraActivity extends Activity {
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        flashBtn = pill("闪光灯 自动", 0xFFF2F6F9, 0x66000000);
+        flashBtn = pill("闪光灯 关", 0xFFF2F6F9, 0x66000000);
         flashBtn.setOnClickListener(v -> {
-            flashAuto = !flashAuto;
-            flashBtn.setText(flashAuto ? "闪光灯 自动" : "闪光灯 关");
+            flashOn = !flashOn;
+            flashBtn.setText(flashOn ? "闪光灯 开" : "闪光灯 关");
             applyPreview();
         });
         top.addView(flashBtn);
@@ -113,12 +122,37 @@ public class CameraActivity extends Activity {
         tlp.gravity = Gravity.TOP;
         root.addView(top, tlp);
 
-        // 底部快门
-        FrameLayout shutterWrap = new FrameLayout(this);
-        FrameLayout.LayoutParams shlp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(120));
-        shlp.gravity = Gravity.BOTTOM;
-        root.addView(shutterWrap, shlp);
+        // 底部：变焦 − 倍率 + / 快门
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setPadding(dp(10), dp(10), dp(10), dp(26));
+
+        LinearLayout rowz = new LinearLayout(this);
+        rowz.setOrientation(LinearLayout.HORIZONTAL);
+        rowz.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView minus = pill("－", 0xFFF2F6F9, 0x66000000);
+        minus.setTextSize(18);
+        minus.setPadding(dp(18), dp(4), dp(18), dp(4));
+        minus.setOnClickListener(v -> setZoom(zoom - 0.5f));
+        rowz.addView(minus);
+
+        zoomLabel = new TextView(this);
+        zoomLabel.setText("1.0x");
+        zoomLabel.setTextColor(0xFFF2F6F9);
+        zoomLabel.setTextSize(12);
+        zoomLabel.setGravity(Gravity.CENTER);
+        rowz.addView(zoomLabel, new LinearLayout.LayoutParams(dp(56),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView plus = pill("＋", 0xFFF2F6F9, 0x66000000);
+        plus.setTextSize(18);
+        plus.setPadding(dp(18), dp(4), dp(18), dp(4));
+        plus.setOnClickListener(v -> setZoom(zoom + 0.5f));
+        rowz.addView(plus);
+
+        bottom.addView(rowz);
 
         View shutter = new View(this);
         android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable();
@@ -126,12 +160,26 @@ public class CameraActivity extends Activity {
         sg.setColor(0xFFF2F6F9);
         sg.setStroke(dp(4), 0x88FFFFFF);
         shutter.setBackground(sg);
-        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(dp(74), dp(74));
-        slp.gravity = Gravity.CENTER;
-        shutterWrap.addView(shutter, slp);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(74), dp(74));
+        slp.topMargin = dp(18);
+        slp.gravity = Gravity.CENTER_HORIZONTAL;
+        bottom.addView(shutter, slp);
         shutter.setOnClickListener(v -> shoot());
 
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.gravity = Gravity.BOTTOM;
+        root.addView(bottom, blp);
+
         setContentView(root);
+
+        pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            public boolean onScale(ScaleGestureDetector d) {
+                setZoom(zoom * d.getScaleFactor());
+                return true;
+            }
+        });
+        tv.setOnTouchListener((v, e) -> pinch.onTouchEvent(e));
 
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, 9);
@@ -141,13 +189,22 @@ public class CameraActivity extends Activity {
 
         tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) { openCamera(); }
-            public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) { }
+            public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) { applyTransform(); }
             public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
             public void onSurfaceTextureUpdated(SurfaceTexture s) { }
         });
-    }
 
-    private boolean flashAuto = true;
+        orient = new OrientationEventListener(this) {
+            public void onOrientationChanged(int o) {
+                if (o == ORIENTATION_UNKNOWN) return;
+                int deg = ((o + 45) / 90 * 90) % 360;
+                if (deg != deviceDeg) {
+                    deviceDeg = deg;
+                    applyTransform();
+                }
+            }
+        };
+    }
 
     private TextView pill(String text, int color, int bgColor) {
         TextView t = new TextView(this);
@@ -184,6 +241,24 @@ public class CameraActivity extends Activity {
         bg = new Handler(thread.getLooper());
     }
 
+    // ---------- 变焦 ----------
+    private void setZoom(float z) {
+        float nz = Math.max(1f, Math.min(maxZoom, z));
+        if (Math.abs(nz - zoom) < 0.01f) return;
+        zoom = nz;
+        zoomLabel.setText(String.format(Locale.US, "%.1fx", zoom));
+        applyPreview();
+    }
+
+    /** 当前倍率对应的裁剪区域 */
+    private Rect cropFor(float z) {
+        if (activeArray == null) return null;
+        int cw = (int) (activeArray.width() / z);
+        int chh = (int) (activeArray.height() / z);
+        int cx = activeArray.centerX(), cy = activeArray.centerY();
+        return new Rect(cx - cw / 2, cy - chh / 2, cx + cw / 2, cy + chh / 2);
+    }
+
     // ---------- 相机 ----------
     private void openCamera() {
         if (device != null || !tv.isAvailable()) return;
@@ -206,6 +281,11 @@ public class CameraActivity extends Activity {
             CameraCharacteristics ch = cm.getCameraCharacteristics(camId);
             Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
             sensorOrientation = so == null ? 90 : so;
+            activeArray = ch.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            Float mz = ch.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            maxZoom = mz == null ? 1f : Math.max(1f, mz);
+            zoom = 1f;
+            zoomLabel.setText("1.0x");
 
             StreamConfigurationMap map = ch.get(CameraCharacteristics
                     .SCALER_STREAM_CONFIGURATION_MAP);
@@ -291,29 +371,34 @@ public class CameraActivity extends Activity {
             b.addTarget(new Surface(tv.getSurfaceTexture()));
             b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
             b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            b.set(CaptureRequest.FLASH_MODE, flashAuto
-                    ? CameraCharacteristics.FLASH_MODE_SINGLE : CameraCharacteristics.FLASH_MODE_OFF);
+            b.set(CaptureRequest.FLASH_MODE, flashOn
+                    ? CameraCharacteristics.FLASH_MODE_SINGLE
+                    : CameraCharacteristics.FLASH_MODE_OFF);
+            Rect crop = cropFor(zoom);
+            if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             session.setRepeatingRequest(b.build(), null, bg);
             applyTransform();
         } catch (Exception ignored) { }
     }
 
-    /** 预览居中裁切铺满，并按传感器方向旋转到正向 */
+    /** 拍摄方向：传感器基准角 − 手机当前旋转角 */
+    private int jpegRotation() {
+        return ((sensorOrientation - deviceDeg) + 360) % 360;
+    }
+
+    /** 预览按拍摄方向旋转并居中裁切铺满 */
     private void applyTransform() {
         if (tv == null || previewSize == null) return;
         int vw = tv.getWidth(), vh = tv.getHeight();
         if (vw == 0 || vh == 0) return;
+        int rot = jpegRotation();
+        boolean swap = rot == 90 || rot == 270;
+        int bw = swap ? previewSize.getHeight() : previewSize.getWidth();
+        int bh = swap ? previewSize.getWidth() : previewSize.getHeight();
+        float s = Math.max(vw / (float) bw, vh / (float) bh);
         Matrix m = new Matrix();
-        RectF view = new RectF(0, 0, vw, vh);
-        RectF buffer = new RectF(0, 0, previewSize.getHeight(), previewSize.getWidth());
-        buffer.offsetTo(view.centerX() - buffer.width() / 2f,
-                view.centerY() - buffer.height() / 2f);
-        m.setRectToRect(view, buffer, Matrix.ScaleToFit.FILL);
-        float scale = Math.max(view.height() / buffer.height(), view.width() / buffer.width());
-        m.postScale(scale, scale, view.centerX(), view.centerY());
-        int rot = 90;
-        if (sensorOrientation == 270) rot = 270;
-        m.postRotate(rot, view.centerX(), view.centerY());
+        m.postScale(s, s, vw / 2f, vh / 2f);
+        m.postRotate(rot, vw / 2f, vh / 2f);
         tv.setTransform(m);
     }
 
@@ -330,10 +415,12 @@ public class CameraActivity extends Activity {
             b.addTarget(reader.getSurface());
             b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
             b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            b.set(CaptureRequest.FLASH_MODE, flashAuto
-                    ? CameraCharacteristics.FLASH_MODE_SINGLE : CameraCharacteristics.FLASH_MODE_OFF);
-            int rot = (sensorOrientation - 0 + 360) % 360;
-            b.set(CaptureRequest.JPEG_ORIENTATION, rot);
+            b.set(CaptureRequest.FLASH_MODE, flashOn
+                    ? CameraCharacteristics.FLASH_MODE_SINGLE
+                    : CameraCharacteristics.FLASH_MODE_OFF);
+            Rect crop = cropFor(zoom);
+            if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
         } catch (Exception e) {
             taking = false;
@@ -377,6 +464,7 @@ public class CameraActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (orient != null) orient.disable();
         closeCamera();
         super.onPause();
     }
@@ -384,11 +472,13 @@ public class CameraActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (orient != null) orient.enable();
         if (tv.isAvailable() && device == null) openCamera();
     }
 
     @Override
     protected void onDestroy() {
+        if (orient != null) orient.disable();
         closeCamera();
         if (thread != null) thread.quitSafely();
         thread = null;

@@ -23,6 +23,10 @@ public class PmToast {
     }
 
     public static void show(Context c, String msg, int len) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            new Handler(Looper.getMainLooper()).post(() -> show(c, msg, len));
+            return;
+        }
         if (!(c instanceof Activity)) {
             system(c, msg, len);
             return;

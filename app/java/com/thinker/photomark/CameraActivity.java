@@ -48,6 +48,7 @@ import java.util.Locale;
 public class CameraActivity extends Activity {
 
     private TextureView tv;
+    private FrameLayout rootF;
     private TextView flashBtn;
     private LinearLayout zoomRow;
     private final float[] zoomPresets = {0.7f, 1f, 2f, 3f, 5f};
@@ -59,6 +60,7 @@ public class CameraActivity extends Activity {
     private CameraDevice device;
     private CameraCaptureSession session;
     private ImageReader reader;
+    private Surface previewSurface;
     private String camId;
     private int facing = CameraCharacteristics.LENS_FACING_BACK;
     private int sensorOrientation = 90;
@@ -87,6 +89,7 @@ public class CameraActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         FrameLayout root = new FrameLayout(this);
+        rootF = root;
         root.setBackgroundColor(0xFF000000);
 
         tv = new TextureView(this);
@@ -151,17 +154,39 @@ public class CameraActivity extends Activity {
         zoomRow = rowz;
         buildZoomChips();
 
-        View shutter = new View(this);
-        android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable();
-        sg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        sg.setColor(0xFFF2F6F9);
-        sg.setStroke(dp(4), 0x88FFFFFF);
-        shutter.setBackground(sg);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(74), dp(74));
+        // 快门：外圈细描边 + 中间留缝 + 内实心圆（与系统相机一致）
+        FrameLayout shutterBox = new FrameLayout(this);
+        View ring = new View(this);
+        android.graphics.drawable.GradientDrawable rg =
+                new android.graphics.drawable.GradientDrawable();
+        rg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        rg.setColor(0x00000000);
+        rg.setStroke(dp(3), 0xFFF2F6F9);
+        ring.setBackground(rg);
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(78), dp(78));
+        rlp.gravity = Gravity.CENTER;
+        shutterBox.addView(ring, rlp);
+
+        View core = new View(this);
+        android.graphics.drawable.GradientDrawable cg =
+                new android.graphics.drawable.GradientDrawable();
+        cg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        cg.setColor(0xFFF2F6F9);
+        core.setBackground(cg);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(60), dp(60));
+        clp.gravity = Gravity.CENTER;
+        shutterBox.addView(core, clp);
+
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(78), dp(78));
         slp.topMargin = dp(18);
         slp.gravity = Gravity.CENTER_HORIZONTAL;
-        bottom.addView(shutter, slp);
-        shutter.setOnClickListener(v -> shoot());
+        bottom.addView(shutterBox, slp);
+        shutterBox.setOnClickListener(v -> {
+            shutterBox.animate().scaleX(0.94f).scaleY(0.94f).setDuration(60)
+                    .withEndAction(() -> shutterBox.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(90).start()).start();
+            shoot();
+        });
 
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -370,7 +395,7 @@ public class CameraActivity extends Activity {
             Size[] ps = map.getOutputSizes(SurfaceTexture.class);
             Size[] js = map.getOutputSizes(ImageFormat.JPEG);
 
-            previewSize = chooseSize(ps, 1920, 1080);
+            previewSize = choosePreview(ps);
             picSize = choosePic(js);
 
             tv.getSurfaceTexture().setDefaultBufferSize(previewSize.getWidth(),
@@ -395,11 +420,12 @@ public class CameraActivity extends Activity {
         }
     }
 
-    /** 找主摄与超广角：按水平视角挑最广的一颗作为超广角 */
+    /** 找主摄与超广角：主摄取能输出最大照片的一颗，超广角取视角最广的一颗 */
     private void scanLenses() {
         mainId = null; wideId = null;
         String firstBack = null;
         float maxFov = 0f;
+        long mainArea = -1;
         String[] ids;
         try { ids = cm.getCameraIdList(); } catch (Exception e) { return; }
         for (String id : ids) {
@@ -410,18 +436,33 @@ public class CameraActivity extends Activity {
                 if (firstBack == null) firstBack = id;
                 float fov = horizontalFov(c);
                 if (fov > maxFov) { maxFov = fov; wideId = id; }
-                if (id.equals(firstBack)) mainId = id;
+                long area = maxJpegArea(c);
+                if (area > mainArea) { mainArea = area; mainId = id; }
             } catch (Exception ignored) { }
         }
         if (mainId == null) mainId = firstBack;
-        // 只有视角明显更广才算超广角，否则按没有处理
-        if (mainId != null && wideId != null && wideId.equals(mainId)) wideId = null;
+        if (wideId != null && wideId.equals(mainId)) wideId = null;
         if (mainId != null && wideId != null) {
             float mainFov = 0f;
             try { mainFov = horizontalFov(cm.getCameraCharacteristics(mainId)); } catch (Exception ignored) { }
-            if (maxFov < mainFov * 1.12f) wideId = null;
+            if (mainFov <= 0f || maxFov < mainFov * 1.12f) wideId = null;
         }
         if (wideId == null) { preferWide = false; baseZoom = 1f; }
+    }
+
+    /** 该摄像头 JPEG 输出的最大像素数，用来判定“主摄” */
+    private long maxJpegArea(CameraCharacteristics c) {
+        try {
+            StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            if (map == null) return 0;
+            long a = 0;
+            for (Size s : map.getOutputSizes(ImageFormat.JPEG)) {
+                a = Math.max(a, (long) s.getWidth() * s.getHeight());
+            }
+            return a;
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private float horizontalFov(CameraCharacteristics c) {
@@ -437,16 +478,35 @@ public class CameraActivity extends Activity {
         }
     }
 
-    private Size chooseSize(Size[] sizes, int maxW, int maxH) {
+    /** 预览尺寸：方向与窗口一致，且长宽比尽量贴近屏幕，避免为了铺满而横向裁掉大半视野 */
+    private Size choosePreview(Size[] ps) {
+        int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
+        int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
+        boolean wantPortrait = vh >= vw;
+        double viewAspect = (double) vw / (double) vh;
         Size best = null;
-        long bestArea = -1;
-        for (Size s : sizes) {
-            if (s.getWidth() <= maxW && s.getHeight() <= maxH) {
-                long a = (long) s.getWidth() * s.getHeight();
-                if (a > bestArea) { bestArea = a; best = s; }
+        double bestScore = Double.MAX_VALUE;
+        for (Size s : ps) {
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
+            if (s.getWidth() > 1920 || s.getHeight() > 1920) continue;
+            if (Math.min(s.getWidth(), s.getHeight()) < 720) continue;
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            // 比例差越小越好；同样接近时优先高分辨率
+            double score = Math.abs(Math.log(a / viewAspect)) - Math.log(Math.max(s.getWidth(), s.getHeight())) * 0.01;
+            if (score < bestScore) { bestScore = score; best = s; }
+        }
+        if (best != null) return best;
+        for (Size s : ps) {
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            double score = Math.abs(Math.log(a / viewAspect))
+                    + (sPortrait == wantPortrait ? 0 : 0.5);
+            if (s.getWidth() <= 1920 && s.getHeight() <= 1920 && score < bestScore) {
+                bestScore = score; best = s;
             }
         }
-        return best == null ? sizes[0] : best;
+        return best == null ? ps[0] : best;
     }
 
     private Size choosePic(Size[] sizes) {
@@ -464,7 +524,9 @@ public class CameraActivity extends Activity {
             SurfaceTexture st = tv.getSurfaceTexture();
             if (st == null) return;
             st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
-            Surface preview = new Surface(st);
+            if (previewSurface != null) { try { previewSurface.release(); } catch (Exception ignored) { } }
+            previewSurface = new Surface(st);
+            Surface preview = previewSurface;
             List<Surface> outs = new ArrayList<>();
             outs.add(preview);
             outs.add(reader.getSurface());
@@ -488,12 +550,11 @@ public class CameraActivity extends Activity {
         try {
             if (session == null) { createSession(); return; }
             CaptureRequest.Builder b = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            b.addTarget(new Surface(tv.getSurfaceTexture()));
             b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
             b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            b.set(CaptureRequest.FLASH_MODE, flashOn
-                    ? CameraCharacteristics.FLASH_MODE_SINGLE
-                    : CameraCharacteristics.FLASH_MODE_OFF);
+            b.set(CaptureRequest.FLASH_MODE, CameraCharacteristics.FLASH_MODE_OFF);
+            if (previewSurface == null) previewSurface = new Surface(tv.getSurfaceTexture());
+            b.addTarget(previewSurface);
             if (ratioMode) {
                 b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
             } else {
@@ -510,39 +571,29 @@ public class CameraActivity extends Activity {
         return ((sensorOrientation - deviceDeg) + 360) % 360;
     }
 
-    /** 预览旋转角：传感器基准角 + 屏幕旋转（前摄反向），不跟随手势抖动 */
-    private int previewRot() {
-        int dr = 0;
-        try {
-            dr = getWindowManager().getDefaultDisplay().getRotation() * 90;
-        } catch (Exception ignored) { }
-        int r = facing == CameraCharacteristics.LENS_FACING_FRONT
-                ? (sensorOrientation + dr) % 360
-                : (sensorOrientation - dr + 360) % 360;
-        return ((r % 360) + 360) % 360;
-    }
-
-    /** TextureView 的变换矩阵是「屏幕坐标 → 纹理坐标」，所以旋转要取反向 */
+    /**
+     * 不用 setTransform 绕来绕去：把 TextureView 本身按「与预览缓冲同比例、铺满窗口」的尺寸居中摆放，
+     * 默认绘制就是把 buffer 等比铺进这块区域，因此不拉伸、不留黑边，方向由 buffer 方向保证。
+     */
     private void applyTransform() {
-        if (tv == null || previewSize == null) return;
-        int vw = tv.getWidth(), vh = tv.getHeight();
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runOnUiThread(this::applyTransform);
+            return;
+        }
+        if (tv == null || previewSize == null || rootF == null) return;
+        int vw = rootF.getWidth(), vh = rootF.getHeight();
         if (vw == 0 || vh == 0) return;
         float bw = previewSize.getWidth(), bh = previewSize.getHeight();
-        int rot = previewRot();
-        boolean swap = (rot % 180) != 0;
-        float cw = swap ? bh : bw;   // 旋转后内容的宽高
-        float ch = swap ? bw : bh;
-        float s = Math.max(vw / cw, vh / ch);   // cover 缩放，保证铺满
-
-        Matrix m = new Matrix();
-        m.postTranslate(-vw / 2f, -vh / 2f);    // 移到视口中心
-        m.postScale(1f / s, 1f / s);            // 反向缩放
-        if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
-            m.postScale(-1f, 1f);               // 前摄左右镜像
-        }
-        m.postRotate(-rot);                     // 取反，屏幕上才正向
-        m.postTranslate(bw / 2f, bh / 2f);      // 回到纹理中心
-        tv.setTransform(m);
+        float k = Math.max(vw / bw, vh / bh);
+        int w = Math.round(bw * k), h = Math.round(bh * k);
+        ViewGroup.LayoutParams cur = tv.getLayoutParams();
+        if (cur instanceof FrameLayout.LayoutParams
+                && cur.width == w && cur.height == h) return;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+        lp.gravity = Gravity.CENTER;
+        tv.setLayoutParams(lp);
+        tv.setTransform(null);
+        tv.setScaleX(facing == CameraCharacteristics.LENS_FACING_FRONT ? -1f : 1f);
     }
 
     private void shoot() {
@@ -569,6 +620,12 @@ public class CameraActivity extends Activity {
             }
             b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
+            bg.postDelayed(() -> {
+                if (taking) {
+                    taking = false;
+                    runOnUiThread(() -> PmToast.show(CameraActivity.this, "拍照超时，请重试"));
+                }
+            }, 3500);
         } catch (Exception e) {
             taking = false;
             PmToast.show(this, "拍照失败：" + e.getMessage());
@@ -607,6 +664,8 @@ public class CameraActivity extends Activity {
         device = null;
         try { if (reader != null) reader.close(); } catch (Exception ignored) { }
         reader = null;
+        try { if (previewSurface != null) previewSurface.release(); } catch (Exception ignored) { }
+        previewSurface = null;
     }
 
     /** 手机转向：窗口跟着转，预览与胶囊一起重新布局 */
@@ -614,14 +673,12 @@ public class CameraActivity extends Activity {
     public void onConfigurationChanged(android.content.res.Configuration cfg) {
         super.onConfigurationChanged(cfg);
         if (tv != null) {
-            tv.post(() -> {
-                if (previewSize != null) {
-                    tv.getSurfaceTexture().setDefaultBufferSize(previewSize.getWidth(),
-                            previewSize.getHeight());
-                }
-                applyTransform();
+            tv.postDelayed(() -> {
+                if (device == null) return;
+                closeCamera();
+                openCamera();
                 buildZoomChips();
-            });
+            }, 120);
         }
     }
 

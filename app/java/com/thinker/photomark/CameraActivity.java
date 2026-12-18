@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraCaptureSession;
@@ -47,7 +48,12 @@ import java.util.Locale;
 public class CameraActivity extends Activity {
 
     private TextureView tv;
-    private TextView flashBtn, zoomLabel;
+    private TextView flashBtn;
+    private LinearLayout zoomRow;
+    private final float[] zoomPresets = {0.7f, 1f, 2f, 3f, 5f};
+    private String mainId, wideId;      // 主摄 / 超广角
+    private boolean preferWide = false; // 当前是否用超广角
+    private float baseZoom = 1f;        // 该镜头的基准倍率（超广角记为 0.7）
 
     private CameraManager cm;
     private CameraDevice device;
@@ -130,29 +136,16 @@ public class CameraActivity extends Activity {
 
         LinearLayout rowz = new LinearLayout(this);
         rowz.setOrientation(LinearLayout.HORIZONTAL);
-        rowz.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView minus = pill("－", 0xFFF2F6F9, 0x66000000);
-        minus.setTextSize(18);
-        minus.setPadding(dp(18), dp(4), dp(18), dp(4));
-        minus.setOnClickListener(v -> setZoom(zoom - 0.5f));
-        rowz.addView(minus);
-
-        zoomLabel = new TextView(this);
-        zoomLabel.setText("1.0x");
-        zoomLabel.setTextColor(0xFFF2F6F9);
-        zoomLabel.setTextSize(12);
-        zoomLabel.setGravity(Gravity.CENTER);
-        rowz.addView(zoomLabel, new LinearLayout.LayoutParams(dp(56),
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView plus = pill("＋", 0xFFF2F6F9, 0x66000000);
-        plus.setTextSize(18);
-        plus.setPadding(dp(18), dp(4), dp(18), dp(4));
-        plus.setOnClickListener(v -> setZoom(zoom + 0.5f));
-        rowz.addView(plus);
-
+        rowz.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable zbg =
+                new android.graphics.drawable.GradientDrawable();
+        zbg.setColor(0x99000000);
+        zbg.setCornerRadius(dp(18));
+        rowz.setBackground(zbg);
+        rowz.setPadding(dp(6), dp(5), dp(6), dp(5));
         bottom.addView(rowz);
+        zoomRow = rowz;
+        buildZoomChips();
 
         View shutter = new View(this);
         android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable();
@@ -175,7 +168,7 @@ public class CameraActivity extends Activity {
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             public boolean onScale(ScaleGestureDetector d) {
-                setZoom(zoom * d.getScaleFactor());
+                setDisplayZoom(displayZoom() * d.getScaleFactor());
                 return true;
             }
         });
@@ -204,6 +197,52 @@ public class CameraActivity extends Activity {
                 }
             }
         };
+    }
+
+    /** 倍率胶囊：当前档高亮；0.7 仅在检测到超广角时显示 */
+    private void buildZoomChips() {
+        if (zoomRow == null) return;
+        zoomRow.removeAllViews();
+        float shown = displayZoom();
+        for (float f : zoomPresets) {
+            if (f < 1f && wideId == null) continue;   // 没有超广角就不给 0.7
+            if (f > maxZoom + 0.01f) continue;
+            TextView t = new TextView(this);
+            boolean on = Math.abs(f - shown) < 0.06f;
+            t.setText(f == Math.round(f) ? ((int) f) + "x" : f + "x");
+            t.setTextSize(12);
+            t.setTextColor(on ? 0xFF38C6F4 : 0xFFF2F6F9);
+            t.setPadding(dp(9), dp(4), dp(9), dp(4));
+            final float z = f;
+            t.setOnClickListener(v -> setDisplayZoom(z));
+            zoomRow.addView(t);
+        }
+    }
+
+    /** 当前实际显示倍率 */
+    private float displayZoom() {
+        return baseZoom * zoom;
+    }
+
+    /** 按显示倍率切换：<1 需要超广角，其余用主摄 */
+    private void setDisplayZoom(float target) {
+        boolean needWide = target < 1f - 0.01f;
+        if (needWide && wideId == null) return;
+        float wantBase = needWide ? 0.7f : 1f;
+        float wantZoom = Math.max(1f, Math.min(maxZoom, target / wantBase));
+
+        boolean lensChange = needWide != preferWide;
+        preferWide = needWide;
+        baseZoom = wantBase;
+        zoom = wantZoom;
+
+        if (lensChange) {
+            closeCamera();
+            openCamera();
+        } else {
+            buildZoomChips();
+            applyPreview();
+        }
     }
 
     private TextView pill(String text, int color, int bgColor) {
@@ -242,13 +281,6 @@ public class CameraActivity extends Activity {
     }
 
     // ---------- 变焦 ----------
-    private void setZoom(float z) {
-        float nz = Math.max(1f, Math.min(maxZoom, z));
-        if (Math.abs(nz - zoom) < 0.01f) return;
-        zoom = nz;
-        zoomLabel.setText(String.format(Locale.US, "%.1fx", zoom));
-        applyPreview();
-    }
 
     /** 当前倍率对应的裁剪区域 */
     private Rect cropFor(float z) {
@@ -266,17 +298,14 @@ public class CameraActivity extends Activity {
         startBg();
         try {
             cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-            String pick = null;
-            for (String id : cm.getCameraIdList()) {
-                CameraCharacteristics c = cm.getCameraCharacteristics(id);
-                Integer f = c.get(CameraCharacteristics.LENS_FACING);
-                if (f != null && f == facing) { pick = id; break; }
-            }
+            scanLenses();
+            String pick = preferWide && wideId != null ? wideId : mainId;
             if (pick == null) {
                 for (String id : cm.getCameraIdList()) { pick = id; break; }
             }
             if (pick == null) { PmToast.show(this, "找不到摄像头"); finish(); return; }
             camId = pick;
+            baseZoom = (camId.equals(wideId)) ? 0.7f : 1f;
 
             CameraCharacteristics ch = cm.getCameraCharacteristics(camId);
             Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
@@ -285,7 +314,7 @@ public class CameraActivity extends Activity {
             Float mz = ch.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
             maxZoom = mz == null ? 1f : Math.max(1f, mz);
             zoom = 1f;
-            zoomLabel.setText("1.0x");
+            runOnUiThread(this::buildZoomChips);
 
             StreamConfigurationMap map = ch.get(CameraCharacteristics
                     .SCALER_STREAM_CONFIGURATION_MAP);
@@ -314,6 +343,48 @@ public class CameraActivity extends Activity {
             }, bg);
         } catch (Exception e) {
             PmToast.show(this, "相机不可用：" + e.getMessage());
+        }
+    }
+
+    /** 找主摄与超广角：按水平视角挑最广的一颗作为超广角 */
+    private void scanLenses() {
+        mainId = null; wideId = null;
+        String firstBack = null;
+        float maxFov = 0f;
+        String[] ids;
+        try { ids = cm.getCameraIdList(); } catch (Exception e) { return; }
+        for (String id : ids) {
+            try {
+                CameraCharacteristics c = cm.getCameraCharacteristics(id);
+                Integer fc = c.get(CameraCharacteristics.LENS_FACING);
+                if (fc == null || fc != facing) continue;
+                if (firstBack == null) firstBack = id;
+                float fov = horizontalFov(c);
+                if (fov > maxFov) { maxFov = fov; wideId = id; }
+                if (id.equals(firstBack)) mainId = id;
+            } catch (Exception ignored) { }
+        }
+        if (mainId == null) mainId = firstBack;
+        // 只有视角明显更广才算超广角，否则按没有处理
+        if (mainId != null && wideId != null && wideId.equals(mainId)) wideId = null;
+        if (mainId != null && wideId != null) {
+            float mainFov = 0f;
+            try { mainFov = horizontalFov(cm.getCameraCharacteristics(mainId)); } catch (Exception ignored) { }
+            if (maxFov < mainFov * 1.12f) wideId = null;
+        }
+        if (wideId == null) { preferWide = false; baseZoom = 1f; }
+    }
+
+    private float horizontalFov(CameraCharacteristics c) {
+        try {
+            android.util.SizeF sz = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+            float[] fs = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            if (sz == null || fs == null || fs.length == 0) return 0f;
+            float f = fs[0];
+            if (f <= 0) return 0f;
+            return (float) Math.toDegrees(2 * Math.atan(sz.getWidth() / (2.0 * f)));
+        } catch (Exception e) {
+            return 0f;
         }
     }
 
@@ -386,19 +457,22 @@ public class CameraActivity extends Activity {
         return ((sensorOrientation - deviceDeg) + 360) % 360;
     }
 
-    /** 预览按拍摄方向旋转并居中裁切铺满 */
+    /** 预览按拍摄方向旋转并居中裁切铺满（与系统相机一致的铺满方式） */
     private void applyTransform() {
         if (tv == null || previewSize == null) return;
         int vw = tv.getWidth(), vh = tv.getHeight();
         if (vw == 0 || vh == 0) return;
         int rot = jpegRotation();
-        boolean swap = rot == 90 || rot == 270;
-        int bw = swap ? previewSize.getHeight() : previewSize.getWidth();
-        int bh = swap ? previewSize.getWidth() : previewSize.getHeight();
-        float s = Math.max(vw / (float) bw, vh / (float) bh);
         Matrix m = new Matrix();
-        m.postScale(s, s, vw / 2f, vh / 2f);
-        m.postRotate(rot, vw / 2f, vh / 2f);
+        RectF viewRect = new RectF(0, 0, vw, vh);
+        RectF bufferRect = new RectF(0, 0, previewSize.getHeight(), previewSize.getWidth());
+        bufferRect.offsetTo(vw / 2f - bufferRect.width() / 2f,
+                vh / 2f - bufferRect.height() / 2f);
+        m.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL);
+        float scale = Math.max(vh / bufferRect.height(), vw / bufferRect.width());
+        m.postScale(scale, scale, vw / 2f, vh / 2f);
+        m.postRotate(rot == 0 ? 0 : (rot == 90 ? 90 : (rot == 180 ? 180 : 270)),
+                vw / 2f, vh / 2f);
         tv.setTransform(m);
     }
 

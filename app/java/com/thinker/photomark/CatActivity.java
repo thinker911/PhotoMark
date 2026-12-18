@@ -203,13 +203,19 @@ public class CatActivity extends Activity {
     /** 只有左侧手柄能拖动排序：视图跟着数据一起换位，贴手不跳 */
     private void attachDrag(final Row r) {
         r.handle.setOnTouchListener(new View.OnTouchListener() {
-            float grabDy;        // 按下时手指在这一行内的偏移
+            float grabDy;      // 按下时手指在这一行内的偏移
             int listTopY;
+            float wantTop;     // 手指期望这一行的顶部位置（列表内坐标）
 
             private void syncListTop() {
                 int[] loc = new int[2];
                 list.getLocationOnScreen(loc);
                 listTopY = loc[1];
+            }
+
+            /** 换位后要等一次布局，getTop 才是新位置，否则补偿量算错会把行甩出屏幕 */
+            private void anchor() {
+                try { r.view.setTranslationY(wantTop - r.view.getTop()); } catch (Exception ignored) { }
             }
 
             public boolean onTouch(View v, MotionEvent e) {
@@ -220,6 +226,7 @@ public class CatActivity extends Activity {
                         r.view.getLocationOnScreen(loc);
                         grabDy = e.getRawY() - loc[1];
                         syncListTop();
+                        wantTop = r.view.getTop();
                         r.view.setElevation(dp(10));
                         r.view.setAlpha(0.97f);
                         r.view.setTranslationZ(dp(4));
@@ -227,33 +234,41 @@ public class CatActivity extends Activity {
                         return true;
                     }
                     case MotionEvent.ACTION_MOVE: {
-                        syncListTop();
-                        float finger = e.getRawY() - listTopY;
-                        float wantTop = finger - grabDy;
-                        // 目标位置：越过其它行中线就换过去
-                        float center = wantTop + r.view.getHeight() / 2f;
-                        int to = 0;
-                        for (int i = 0; i < rows.size(); i++) {
-                            Row other = rows.get(i);
-                            if (other == r) continue;
-                            View cv = other.view;
-                            if (center > cv.getTop() + cv.getHeight() / 2f) to++;
+                        try {
+                            syncListTop();
+                            float finger = e.getRawY() - listTopY;
+                            wantTop = finger - grabDy;
+                            float center = wantTop + r.view.getHeight() / 2f;
+                            int to = 0;
+                            for (int k = 0; k < rows.size(); k++) {
+                                Row other = rows.get(k);
+                                if (other == r) continue;
+                                View cv = other.view;
+                                float mid = cv.getTop() + cv.getTranslationY() + cv.getHeight() / 2f;
+                                if (center > mid) to++;
+                            }
+                            int from = rows.indexOf(r);
+                            if (to != from && moveRow(from, to)) {
+                                list.post(this::anchor);
+                            } else {
+                                r.view.setTranslationY(wantTop - r.view.getTop());
+                            }
+                        } catch (Exception ex) {
+                            render();
                         }
-                        int from = rows.indexOf(r);
-                        if (to != from) moveRow(from, to);
-                        // 换位后按新的实际位置重新补偿，视觉上始终贴着手指
-                        r.view.setTranslationY(wantTop - r.view.getTop());
                         return true;
                     }
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL: {
-                        r.view.setTranslationY(0);
                         r.view.setElevation(0);
                         r.view.setTranslationZ(0);
                         r.view.setAlpha(1f);
+                        r.view.setTranslationY(0);
                         List<Store.Group> saved = new ArrayList<>(order);
                         for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;
                         Store.saveGroups(saved);
+                        // 按落库结果重建列表，避免视图状态残留
+                        render();
                         return true;
                     }
                 }
@@ -262,16 +277,23 @@ public class CatActivity extends Activity {
         });
     }
 
-    /** 数据与视图同时换位，slot 重新编号 */
-    private void moveRow(int from, int to) {
-        if (from == to || from < 0 || to < 0 || from >= rows.size() || to >= rows.size()) return;
-        Row row = rows.remove(from);
-        Store.Group g = order.remove(from);
-        rows.add(to, row);
-        order.add(to, g);
-        list.removeView(row.view);
-        list.addView(row.view, to);
-        for (int i = 0; i < rows.size(); i++) rows.get(i).slot = i;
+    /** 数据与视图同时换位；失败返回 false 由上层重建 */
+    private boolean moveRow(int from, int to) {
+        if (from == to || from < 0 || to < 0 || from >= rows.size() || to >= rows.size()) return false;
+        try {
+            Row row = rows.remove(from);
+            Store.Group g = order.remove(from);
+            rows.add(to, row);
+            order.add(to, g);
+            list.removeView(row.view);
+            int at = Math.min(to, list.getChildCount());
+            list.addView(row.view, at);
+            for (int i = 0; i < rows.size(); i++) rows.get(i).slot = i;
+            return list.getChildCount() == rows.size();
+        } catch (Exception e) {
+            render();
+            return false;
+        }
     }
 
     private void promptNew() {

@@ -12,7 +12,7 @@ public class Icons {
     public static final int CAMERA = 0, GALLERY = 1, BACK = 2, UNDO = 3, REDO = 4,
             SAVE = 5, TRASH = 6, MORE = 7, SEARCH = 8, GRID = 9,
             T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
-            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24, DOWNLOAD = 25, REFRESH = 26;
+            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24, DOWNLOAD = 25, REFRESH = 26, CHECK_ALL = 27, CIRCLE = 28, CIRCLE_CHECK = 29;
 
     public static Bitmap make(Context c, int type, int color, int sizePx) {
         int s = sizePx;
@@ -199,6 +199,35 @@ public class Icons {
             case X:
                 cv.drawLine(6.5f * u, 6.5f * u, 17.5f * u, 17.5f * u, p);
                 cv.drawLine(17.5f * u, 6.5f * u, 6.5f * u, 17.5f * u, p);
+                break;
+            case CIRCLE:
+                // 空心圆：全选入口
+                cv.drawCircle(12f * u, 12f * u, 8.2f * u, p);
+                break;
+            case CIRCLE_CHECK: {
+                // 实心圆 + 勾：已全选
+                Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                fp.setStyle(Paint.Style.FILL);
+                fp.setColor(color);
+                cv.drawCircle(12f * u, 12f * u, 8.6f * u, fp);
+                Paint cp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                cp.setStyle(Paint.Style.STROKE);
+                cp.setStrokeWidth(p.getStrokeWidth());
+                cp.setStrokeCap(Paint.Cap.ROUND);
+                cp.setStrokeJoin(Paint.Join.ROUND);
+                cp.setColor(0xFF05222E);
+                cv.drawLine(7.8f * u, 12.2f * u, 10.8f * u, 15.2f * u, cp);
+                cv.drawLine(10.8f * u, 15.2f * u, 16.4f * u, 8.8f * u, cp);
+                break;
+            }
+            case CHECK_ALL:
+                // 全选：左侧双勾 + 右侧两条列表线
+                cv.drawLine(3f * u, 8.5f * u, 6f * u, 11.5f * u, p);
+                cv.drawLine(6f * u, 11.5f * u, 10.5f * u, 5.5f * u, p);
+                cv.drawLine(3f * u, 17f * u, 6f * u, 20f * u, p);
+                cv.drawLine(6f * u, 20f * u, 10.5f * u, 14f * u, p);
+                cv.drawLine(14f * u, 8f * u, 20.5f * u, 8f * u, p);
+                cv.drawLine(14f * u, 16.5f * u, 20.5f * u, 16.5f * u, p);
                 break;
             case CHECK:
                 cv.drawLine(5 * u, 12.5f * u, 10 * u, 17.5f * u, p);

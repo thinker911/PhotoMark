@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -52,10 +53,20 @@ public class MainActivity extends Activity {
     private LinearLayout suggestPanel;
     private FrameLayout overlay;
     private View selectBar;
+    private ImageView selectAllIcon;
     private final Set<String> selected = new HashSet<>();
     private GridAdapter adapter;
     private List<Store.Photo> current = new ArrayList<>();
     private long lastBackTime;
+
+    private final android.util.LruCache<String, Bitmap> thumbs =
+            new android.util.LruCache<String, Bitmap>(12 * 1024 * 1024) {
+                protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
+            };
+    private final java.util.concurrent.ExecutorService thumbPool =
+            java.util.concurrent.Executors.newFixedThreadPool(3);
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.Set<String> thumbLoading = new java.util.HashSet<>();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -217,6 +228,19 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(16), dp(4), dp(16), dp(10));
+
+        // 全选放最前
+        FrameLayout allWrap = new FrameLayout(this);
+        allWrap.setBackground(round(0xFF1B222B, dp(12), dp(1), 0x1AFFFFFF));
+        selectAllIcon = new ImageView(this);
+        selectAllIcon.setImageBitmap(Icons.make(this, Icons.CIRCLE, 0xFFF2F6F9, dp(20)));
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(dp(20), dp(20));
+        alp.gravity = Gravity.CENTER;
+        allWrap.addView(selectAllIcon, alp);
+        allWrap.setOnClickListener(v -> toggleSelectAll());
+        bar.addView(allWrap, new LinearLayout.LayoutParams(0, dp(40), 1));
+
+        View s0 = new View(this); bar.addView(s0, new LinearLayout.LayoutParams(dp(8), 1));
         bar.addView(smallBtn("移动到分组", () -> moveSelected(null)),
                 new LinearLayout.LayoutParams(0, dp(40), 1));
         View s1 = new View(this); bar.addView(s1, new LinearLayout.LayoutParams(dp(8), 1));
@@ -693,40 +717,107 @@ public class MainActivity extends Activity {
         return "";
     }
 
+    private String chipSig = "";
+
     private void rebuildChips() {
         if (chipRow == null) return;
-        chipRow.removeAllViews();
-        chipRow.addView(chip("全部", filter.isEmpty(), () -> { filter = ""; selected.clear(); reload(); }));
-        chipRow.addView(chip("未分组", filter.equals("__none"), () -> { filter = "__none"; selected.clear(); reload(); }));
-        for (Store.Group g : Store.groups()) {
-            String nm = g.name.length() > 10 ? g.name.substring(0, 10) + "…" : g.name;
-            chipRow.addView(chip(nm, g.id.equals(filter), () -> {
-                filter = g.id; selected.clear(); reload();
-            }));
+        List<Store.Group> gs = Store.groups();
+        StringBuilder sb = new StringBuilder();
+        for (Store.Group g : gs) sb.append(g.id).append('|');
+        String sig = sb.toString();
+
+        if (!sig.equals(chipSig)) {
+            chipSig = sig;
+            chipRow.removeAllViews();
+            chipRow.addView(chipView("", "全部"));
+            chipRow.addView(chipView("__none", "未分组"));
+            for (Store.Group g : gs) {
+                String nm = g.name.length() > 10 ? g.name.substring(0, 10) + "…" : g.name;
+                chipRow.addView(chipView(g.id, nm));
+            }
+        }
+        // 只更新选中态，避免每次切换都整排重建导致跳动
+        for (int i = 0; i < chipRow.getChildCount(); i++) {
+            View v = chipRow.getChildAt(i);
+            if (!(v instanceof TextView)) continue;
+            String id = v.getTag() == null ? "" : v.getTag().toString();
+            boolean on = id.equals(filter);
+            TextView t = (TextView) v;
+            t.setTextColor(on ? 0xFF05222E : 0xFFC6D2DC);
+            t.setBackground(round(on ? 0xFF38C6F4 : 0xFF161B22, dp(15), dp(1),
+                    on ? 0x00000000 : 0x1AFFFFFF));
         }
     }
 
-    private View chip(String text, boolean on, Runnable r) {
+    private View chipView(String id, String text) {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextSize(13);
         t.setSingleLine();
         t.setMaxWidth(dp(156));
-        t.setTextColor(on ? 0xFF05222E : 0xFFC6D2DC);
-        t.setBackground(round(on ? 0xFF38C6F4 : 0xFF161B22, dp(15), dp(1), on ? 0x00000000 : 0x1AFFFFFF));
         t.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(8);
         t.setLayoutParams(lp);
-        t.setOnClickListener(v -> r.run());
+        t.setTag(id);
+        t.setOnClickListener(v -> {
+            filter = id;
+            selected.clear();
+            if (selectBar != null) selectBar.setVisibility(View.GONE);
+            reload();
+            if (grid != null) grid.setSelection(0);
+        });
         return t;
+    }
+
+    /** 缩略图后台解码，避免切换分组时主线程读盘造成卡顿 */
+    private void loadThumb(final ImageView iv, final Store.Photo p) {
+        if (thumbLoading.contains(p.id)) return;
+        thumbLoading.add(p.id);
+        thumbPool.execute(() -> {
+            Bitmap b = thumbs.get(p.id);
+            if (b == null) {
+                try { b = Store.decodeSampled(p.file(), 480); } catch (Exception ignored) { }
+                if (b != null) thumbs.put(p.id, b);
+            }
+            final Bitmap fb = b;
+            thumbLoading.remove(p.id);
+            if (fb == null) return;
+            ui.post(() -> {
+                if (p.id.equals(iv.getTag())) iv.setImageBitmap(fb);
+            });
+        });
+    }
+
+    /** 全选当前显示的所有照片；已全选则取消 */
+    private void toggleSelectAll() {
+        if (current.isEmpty()) return;
+        if (selected.size() >= current.size()) {
+            selected.clear();
+        } else {
+            for (Store.Photo p : current) selected.add(p.id);
+        }
+        syncSelectBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void syncSelectBar() {
+        if (selectBar == null) return;
+        boolean show = !selected.isEmpty();
+        selectBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (selectAllIcon != null) {
+            boolean all = !current.isEmpty() && selected.size() >= current.size();
+            selectAllIcon.setImageBitmap(Icons.make(this,
+                    all ? Icons.CIRCLE_CHECK : Icons.CIRCLE,
+                    all ? 0xFF38C6F4 : 0xFFF2F6F9, dp(20)));
+        }
     }
 
     private void toggleSelect(Store.Photo p) {
         if (selected.contains(p.id)) selected.remove(p.id);
         else selected.add(p.id);
-        selectBar.setVisibility(selected.isEmpty() ? View.GONE : View.VISIBLE);
+        syncSelectBar();
         adapter.notifyDataSetChanged();
     }
 
@@ -868,8 +959,15 @@ public class MainActivity extends Activity {
             iv.setBackground(round(0xFF161B22, dp(14), 0, 0));
             iv.setClipToOutline(true);
             iv.setLayoutParams(new FrameLayout.LayoutParams(side, side));
-            Store.Photo p = current.get(i);
-            iv.setImageBitmap(Store.decodeSampled(p.file(), 480));
+            final Store.Photo p = current.get(i);
+            iv.setTag(p.id);
+            Bitmap cached = thumbs.get(p.id);
+            if (cached != null) {
+                iv.setImageBitmap(cached);
+            } else {
+                iv.setImageBitmap(null);
+                loadThumb(iv, p);
+            }
             f.addView(iv);
 
             if (selected.contains(p.id)) {

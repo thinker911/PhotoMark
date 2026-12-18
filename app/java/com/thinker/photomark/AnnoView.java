@@ -39,6 +39,7 @@ public class AnnoView extends View {
     private boolean moving;       // 拖动整体
     private int handleIdx = -1;   // 正在拖的控制点
     private boolean movedFar;     // 本次手势是否超过阈值
+    private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
     private float downX, downY, lastX, lastY;
     private float downRawX, downRawY;
     public Listener listener;
@@ -152,7 +153,8 @@ public class AnnoView extends View {
         RectF r = imgRect();
         c.drawBitmap(bmp, null, r, bg);
         for (Anno a : annos) a.draw(c, r.width(), r.height(), bmp);
-        if (active != null && !annos.contains(active)) active.draw(c, r.width(), r.height(), bmp);
+        if (active != null && !annos.contains(active) && activeVisible)
+            active.draw(c, r.width(), r.height(), bmp);
         if (selected != null && annos.contains(selected)) drawSelection(c, r);
     }
 
@@ -257,22 +259,17 @@ public class AnnoView extends View {
                     active.tipX = nx(x);
                     active.tipY = ny(y);
                     active.text = "";
+                    activeVisible = false;
                     if (textLine != 0 || textColor != 0 || textBg != 0) {
                         active.lineColor = textLine;
                         active.textColor = textColor;
                         active.bgColor = textBg;
                     }
                 }
+                if (tool != Anno.TEXT) activeVisible = true;
                 if (tool == Anno.PEN) {
                     active.path = new ArrayList<>();
                     active.path.add(new PointF(nx(x), ny(y)));
-                }
-                if (tool == Anno.TEXT) {
-                    // 文字标注：先拖动拉出箭头与文本框，松手再弹输入
-                    Anno created = active;
-                    active = null;
-                    if (created != null && listener != null) listener.onRequestText(created, false);
-                    else invalidate();
                 }
                 moving = false;
                 invalidate();
@@ -299,6 +296,7 @@ public class AnnoView extends View {
                 if (active.type == Anno.TEXT) {
                     active.x1 = Math.max(0.02f, Math.min(0.98f, cx));
                     active.y1 = Math.max(0.02f, Math.min(0.98f, cy));
+                    activeVisible = movedFar;
                     invalidate();
                     return true;
                 }
@@ -328,7 +326,11 @@ public class AnnoView extends View {
                 }
                 if (active != null) {
                     if (active.type == Anno.TEXT) {
-                        // 文字标注走输入框回调，由外部加入
+                        // 拖动过阈值才创建；单击视为误触，丢弃
+                        Anno created = active;
+                        active = null;
+                        activeVisible = true;
+                        if (movedFar && listener != null) listener.onRequestText(created, false);
                         invalidate();
                         return true;
                     }

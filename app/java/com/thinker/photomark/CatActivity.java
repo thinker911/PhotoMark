@@ -154,9 +154,17 @@ public class CatActivity extends Activity {
 
             ImageView handle = new ImageView(this);
             handle.setImageBitmap(Icons.make(this, Icons.DRAG, 0xFF5C6B78, dp(18)));
-            handle.setPadding(dp(2), dp(6), dp(12), dp(6));
+            handle.setPadding(dp(8), dp(6), dp(16), dp(6));
             row.addView(handle);
             r.handle = handle;
+            // 手柄贴着屏幕左缘，系统「返回手势」容易把它抢走；申请把这块排除在手势区外
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                handle.addOnLayoutChangeListener((vv, l, t, rr2, bb, ol, ot, orr, ob) -> {
+                    java.util.List<android.graphics.Rect> ex = new java.util.ArrayList<>();
+                    ex.add(new android.graphics.Rect(0, 0, vv.getWidth() + dp(10), vv.getHeight()));
+                    try { vv.setSystemGestureExclusionRects(ex); } catch (Exception ignored) { }
+                });
+            }
             attachDrag(r);
 
             TextView name = new TextView(this);
@@ -293,7 +301,9 @@ public class CatActivity extends Activity {
                             for (int i = 0; i < saved.size(); i++) saved.get(i).order = i;
                             Store.saveGroups(saved);
                         } catch (Exception ignored) { }
-                        render();
+                        list.requestDisallowInterceptTouchEvent(false);
+                        // 等这次触摸分发结束再重建列表：在回调里 removeAllViews 会连同手势一起带崩
+                        list.post(() -> { try { render(); } catch (Exception ignored) { } });
                         return true;
                     }
                 }

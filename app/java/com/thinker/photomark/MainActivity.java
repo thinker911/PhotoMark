@@ -73,14 +73,14 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         Store.init(this);
         buildUI();
-        reload();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         reload();
-        AutoBackup.checkOnOpen(this, this::reload);
+        verifyFilesOnce();
+        ui.postDelayed(() -> AutoBackup.checkOnOpen(this, this::reload), 1200);
         recoverCaptureIfAny();
     }
 
@@ -556,6 +556,25 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private boolean verified = false;
+
+    /** 索引里的文件是否还在：只查一次，后台做，发现缺失才刷新列表 */
+    private void verifyFilesOnce() {
+        if (verified) return;
+        verified = true;
+        new Thread(() -> {
+            List<Store.Photo> indexed = Store.photos();
+            boolean missing = false;
+            for (Store.Photo p : indexed) {
+                if (!p.file().exists()) { missing = true; break; }
+            }
+            if (!missing) return;
+            List<Store.Photo> alive = Store.photos(true);
+            Store.savePhotos(alive);
+            runOnUiThread(this::reload);
+        }).start();
+    }
+
     private void openEditor(Store.Photo p) {
         Intent i = new Intent(this, EditorActivity.class);
         i.putExtra("id", p.id);
@@ -778,7 +797,7 @@ public class MainActivity extends Activity {
         thumbPool.execute(() -> {
             Bitmap b = thumbs.get(p.id);
             if (b == null) {
-                try { b = Store.decodeSampled(p.file(), 480); } catch (Exception ignored) { }
+                try { b = Store.loadThumb(p, 480); } catch (Exception ignored) { }
                 if (b != null) thumbs.put(p.id, b);
             }
             final Bitmap fb = b;

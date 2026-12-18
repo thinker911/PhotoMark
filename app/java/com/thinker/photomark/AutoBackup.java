@@ -85,7 +85,7 @@ public class AutoBackup {
 
     /** 打开 App 时调用：到期且条件满足就静默传一份 */
     public static void checkOnOpen(final Context c, final Runnable after) {
-        if (!due(c)) { if (after != null) after.run(); return; }
+        if (!due(c)) return;   // 没到时间就别再触发一次刷新
         run(c, (ok, msg) -> { if (after != null) after.run(); });
     }
 

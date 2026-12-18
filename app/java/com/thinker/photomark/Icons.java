@@ -14,7 +14,20 @@ public class Icons {
             T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
             T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24, DOWNLOAD = 25, REFRESH = 26, CHECK_ALL = 27, CIRCLE = 28, CIRCLE_CHECK = 29;
 
+    private static final android.util.LruCache<String, Bitmap> CACHE =
+            new android.util.LruCache<>(64);
+
+    /** 图标按 类型+颜色+尺寸 缓存，避免每次建页都重画一遍 */
     public static Bitmap make(Context c, int type, int color, int sizePx) {
+        String key = type + "|" + color + "|" + sizePx;
+        Bitmap hit = CACHE.get(key);
+        if (hit != null && !hit.isRecycled()) return hit;
+        Bitmap b = makeRaw(c, type, color, sizePx);
+        if (b != null) CACHE.put(key, b);
+        return b;
+    }
+
+    private static Bitmap makeRaw(Context c, int type, int color, int sizePx) {
         int s = sizePx;
         Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);

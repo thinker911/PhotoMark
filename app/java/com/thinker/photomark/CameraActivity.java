@@ -478,33 +478,30 @@ public class CameraActivity extends Activity {
         }
     }
 
-    /** 预览尺寸：方向与窗口一致，且长宽比尽量贴近屏幕，避免为了铺满而横向裁掉大半视野 */
+    /** 预览尺寸：与照片同为 4:3，方向跟窗口 —— 取景范围与拍出来的画面一致 */
     private Size choosePreview(Size[] ps) {
         int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
         int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
         boolean wantPortrait = vh >= vw;
-        double viewAspect = (double) vw / (double) vh;
         Size best = null;
-        double bestScore = Double.MAX_VALUE;
+        long bestArea = -1;
         for (Size s : ps) {
             boolean sPortrait = s.getHeight() >= s.getWidth();
             if (sPortrait != wantPortrait) continue;
             if (s.getWidth() > 1920 || s.getHeight() > 1920) continue;
-            if (Math.min(s.getWidth(), s.getHeight()) < 720) continue;
             double a = (double) s.getWidth() / (double) s.getHeight();
-            // 比例差越小越好；同样接近时优先高分辨率
-            double score = Math.abs(Math.log(a / viewAspect)) - Math.log(Math.max(s.getWidth(), s.getHeight())) * 0.01;
-            if (score < bestScore) { bestScore = score; best = s; }
+            double target = wantPortrait ? 3.0 / 4.0 : 4.0 / 3.0;
+            if (Math.abs(Math.log(a / target)) > 0.12) continue;   // 只要接近 4:3 的档
+            long area = (long) s.getWidth() * s.getHeight();
+            if (area > bestArea) { bestArea = area; best = s; }
         }
         if (best != null) return best;
-        for (Size s : ps) {
+        for (Size s : ps) {          // 兜底：挑最大的同向档
             boolean sPortrait = s.getHeight() >= s.getWidth();
-            double a = (double) s.getWidth() / (double) s.getHeight();
-            double score = Math.abs(Math.log(a / viewAspect))
-                    + (sPortrait == wantPortrait ? 0 : 0.5);
-            if (s.getWidth() <= 1920 && s.getHeight() <= 1920 && score < bestScore) {
-                bestScore = score; best = s;
-            }
+            if (sPortrait != wantPortrait) continue;
+            if (s.getWidth() > 1920 || s.getHeight() > 1920) continue;
+            long area = (long) s.getWidth() * s.getHeight();
+            if (area > bestArea) { bestArea = area; best = s; }
         }
         return best == null ? ps[0] : best;
     }
@@ -584,15 +581,18 @@ public class CameraActivity extends Activity {
         int vw = rootF.getWidth(), vh = rootF.getHeight();
         if (vw == 0 || vh == 0) return;
         float bw = previewSize.getWidth(), bh = previewSize.getHeight();
-        float k = Math.max(vw / bw, vh / bh);
+        float k = Math.min(vw / bw, vh / bh);     // contain：整幅可见，与照片取景一致
         int w = Math.round(bw * k), h = Math.round(bh * k);
         ViewGroup.LayoutParams cur = tv.getLayoutParams();
-        if (cur instanceof FrameLayout.LayoutParams
-                && cur.width == w && cur.height == h) return;
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
-        lp.gravity = Gravity.CENTER;
-        tv.setLayoutParams(lp);
-        tv.setTransform(null);
+        if (!(cur instanceof FrameLayout.LayoutParams) || cur.width != w || cur.height != h) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+            lp.gravity = Gravity.CENTER;
+            tv.setLayoutParams(lp);
+            tv.setTransform(null);
+        }
+        int dr = 0;
+        try { dr = getWindowManager().getDefaultDisplay().getRotation() * 90; } catch (Exception ignored) { }
+        tv.setRotation(dr == 270 ? 180f : 0f);    // 另一侧横握时画面会倒，转回来
         tv.setScaleX(facing == CameraCharacteristics.LENS_FACING_FRONT ? -1f : 1f);
     }
 

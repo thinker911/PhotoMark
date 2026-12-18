@@ -53,6 +53,14 @@ public class Store {
         return f;
     }
 
+    public static File dirThumbs() {
+        File f = new File(root(CTX), "thumbs");
+        if (!f.exists()) f.mkdirs();
+        return f;
+    }
+
+    public static File thumbFile(String id) { return new File(dirThumbs(), id + ".jpg"); }
+
     public static File dirAnno() {
         File f = new File(root(CTX), "anno");
         if (!f.exists()) f.mkdirs();
@@ -71,6 +79,11 @@ public class Store {
     private static File groupFile() { return new File(root(CTX), "groups.json"); }
 
     public static List<Photo> photos() {
+        return photos(false);
+    }
+
+    /** verify=true 时逐张检查文件是否还在（会读盘，别放主线程） */
+    public static List<Photo> photos(boolean verify) {
         List<Photo> out = new ArrayList<>();
         try {
             if (!photoIndex().exists()) return out;
@@ -82,7 +95,7 @@ public class Store {
                 p.id = o.getString("id");
                 p.groupId = o.optString("group", "");
                 p.created = o.optLong("created", 0);
-                if (p.file().exists()) out.add(p);
+                if (!verify || p.file().exists()) out.add(p);
             }
         } catch (Exception ignored) { }
         Collections.sort(out, new Comparator<Photo>() {
@@ -123,6 +136,7 @@ public class Store {
         savePhotos(all);
         p.file().delete();
         p.anno().delete();
+        thumbFile(p.id).delete();
     }
 
     // ---------- 分组 ----------
@@ -149,6 +163,7 @@ public class Store {
     /** 清空 App 内全部数据（相册里的成品不动） */
     public static void clearAllData() {
         deleteTree(new File(root(CTX), "photos"));
+        deleteTree(new File(root(CTX), "thumbs"));
         deleteTree(new File(root(CTX), "anno"));
         deleteTree(new File(root(CTX), "export"));
         new File(root(CTX), "photos.json").delete();
@@ -193,7 +208,7 @@ public class Store {
         List<Photo> all = photos();
         for (Photo p : all) {
             if (p.groupId.equals(id)) {
-                if (withPhotos) { p.file().delete(); p.anno().delete(); }
+                if (withPhotos) { p.file().delete(); p.anno().delete(); thumbFile(p.id).delete(); }
                 else p.groupId = "";
             }
         }
@@ -226,6 +241,26 @@ public class Store {
             int r;
             while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
         }
+    }
+
+    /** 缩略图：优先用磁盘缓存（小 JPEG，冷启动快），没有再解原图并回写缓存 */
+    public static Bitmap loadThumb(Photo p, int maxSide) {
+        File t = thumbFile(p.id);
+        if (t.exists()) {
+            Bitmap b = BitmapFactory.decodeFile(t.getAbsolutePath());
+            if (b != null) return b;
+        }
+        File src = p.file();
+        if (!src.exists()) return null;
+        Bitmap b = decodeSampled(src, maxSide);
+        if (b != null) {
+            try {
+                FileOutputStream o = new FileOutputStream(t);
+                b.compress(Bitmap.CompressFormat.JPEG, 82, o);
+                o.close();
+            } catch (Exception ignored) { }
+        }
+        return b;
     }
 
     public static Bitmap decodeSampled(File f, int maxSide) {

@@ -151,6 +151,20 @@ public class Store {
         thumbFile(p.id).delete();
     }
 
+    /** 照片的分组已不存在（老数据 / 恢复备份）时，一律按未分组处理并落库 */
+    public static void normalizeGroups() {
+        try {
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (Group g : groups()) ids.add(g.id);
+            List<Photo> all = photos();
+            boolean changed = false;
+            for (Photo p : all) {
+                if (!p.groupId.isEmpty() && !ids.contains(p.groupId)) { p.groupId = ""; changed = true; }
+            }
+            if (changed) savePhotos(all);
+        } catch (Exception ignored) { }
+    }
+
     // ---------- 分组 ----------
     public static List<Group> groups() {
         List<Group> out = new ArrayList<>();

@@ -949,6 +949,7 @@ public class MainActivity extends Activity {
     // ---------- 列表 ----------
     private void reload() {
         for (String id : Store.takeDirtyThumbs()) thumbs.remove(id);
+        Store.normalizeGroups();   // 分组已删除的照片回到未分组
         List<Store.Photo> all = Store.photos();
         current = new ArrayList<>();
         for (Store.Photo p : all) {

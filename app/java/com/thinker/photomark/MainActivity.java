@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setPadding(pad, dp(6), pad, dp(10));
-        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "调用系统相机", this::takePhoto),
+        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "内置相机取景", this::takePhoto),
                 new LinearLayout.LayoutParams(0, dp(88), 1));
         View sp = new View(this);
         cards.addView(sp, new LinearLayout.LayoutParams(dp(12), 1));
@@ -395,81 +395,8 @@ public class MainActivity extends Activity {
     }
 
     private void takePhoto() {
-        try {
-            long ts = System.currentTimeMillis();
-            pendingFile = captureTarget(ts);
-            getSharedPreferences("pm", MODE_PRIVATE).edit()
-                    .putString("cap_path", pendingFile.getAbsolutePath()).apply();
-
-            // 1) 主路径：App 内实体文件（先建空文件再交出去，小米相机最认这个）
-            // 2) 备选：系统媒体库待定记录
-            File parent = pendingFile.getParentFile();
-            if (parent != null && !parent.exists()) parent.mkdirs();
-            if (!pendingFile.exists()) pendingFile.createNewFile();
-            Uri out = FileProviderX.uriFor(pendingFile);
-            if (out == null) out = mediaCaptureUri(ts);
-            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            i.putExtra(MediaStore.EXTRA_OUTPUT, out);
-            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            try {
-                i.setClipData(android.content.ClipData.newRawUri("", out));
-            } catch (Exception ignored) { }
-            startActivityForResult(i, REQ_CAMERA);
-        } catch (Exception e) {
-            toast("无法启动相机：" + e.getMessage());
-        }
-    }
-
-    /** 在媒体库里预建一条图片记录，作为相机写入目标；不支持时返回 null */
-    private Uri mediaCaptureUri(long ts) {
-        if (android.os.Build.VERSION.SDK_INT < 29) return null;
-        try {
-            android.content.ContentValues cv = new android.content.ContentValues();
-            cv.put(MediaStore.Images.Media.DISPLAY_NAME, "cap_" + ts + ".jpg");
-            cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            cv.put(MediaStore.Images.Media.RELATIVE_PATH,
-                    android.os.Environment.DIRECTORY_PICTURES + "/PhotoMark");
-            cv.put(MediaStore.Images.Media.IS_PENDING, 1);
-            Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
-            if (u == null) return null;
-            pendingMediaUri = u;
-            getSharedPreferences("pm", MODE_PRIVATE).edit()
-                    .putString("cap_uri", u.toString())
-                    .putLong("cap_ts", ts).apply();
-            return u;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /** 把相机写进媒体库的那张图复制到 App 目录，并删掉媒体库里的临时记录 */
-    private File copyCapture() {
-        if (pendingMediaUri == null) {
-            String u = getSharedPreferences("pm", MODE_PRIVATE).getString("cap_uri", "");
-            if (!u.isEmpty()) pendingMediaUri = Uri.parse(u);
-        }
-        if (pendingMediaUri == null) return null;
-        File dst = new File(Store.dirPhotos2(), "cap_" + System.currentTimeMillis() + ".jpg");
-        boolean ok = false;
-        try (java.io.InputStream in = getContentResolver().openInputStream(pendingMediaUri);
-             java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
-            if (in != null) {
-                byte[] buf = new byte[64 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-                ok = dst.length() > 0;
-            }
-        } catch (Exception ignored) { }
-        try {
-            android.content.ContentValues cv = new android.content.ContentValues();
-            cv.put(MediaStore.Images.Media.IS_PENDING, 0);
-            getContentResolver().update(pendingMediaUri, cv, null, null);
-            getContentResolver().delete(pendingMediaUri, null, null);
-        } catch (Exception ignored) { }
-        pendingMediaUri = null;
-        getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_uri").apply();
-        if (!ok) { dst.delete(); return null; }
-        return dst;
+        // 用内置相机：自己取景、自己存文件，不再依赖系统相机对 EXTRA_OUTPUT 的支持
+        startActivityForResult(new Intent(this, CameraActivity.class), REQ_CAMERA);
     }
 
     /** 相机输出文件：优先外部私有目录，兼容性更好 */
@@ -541,32 +468,23 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_CAMERA) {
-            // 以文件为准：部分 ROM 的相机确认后回传的 resultCode 不是 RESULT_OK
-            File f = null;
-            // 相机可能还没写完，等一会儿重试两次
-            for (int attempt = 0; attempt < 3 && f == null; attempt++) {
-                if (attempt > 0) {
-                    try { Thread.sleep(400); } catch (Exception ignored) { }
-                }
-                f = copyCapture();
-                if (f == null || !f.exists() || f.length() == 0) f = pendingCaptureFile();
-            }
-            if (f == null || !f.exists() || f.length() == 0) f = copyReturnedUri(data);
-            if (f == null || !f.exists() || f.length() == 0) f = bitmapFromData(data);
-            if (f == null || !f.exists() || f.length() == 0) {
-                String why = captureDiag(res, data);
-                toast("没拿到照片：" + why);
-            } else {
-                try {
-                    Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
-                    f.delete();
-                    getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_path").apply();
-                    pendingFile = null;
-                    openEditor(p);
-                } catch (Exception e) {
-                    toast("导入失败：" + e.getMessage());
+            String path = data == null ? null : data.getStringExtra("path");
+            if (path != null) {
+                File cf = new File(path);
+                if (cf.exists() && cf.length() > 0) {
+                    try {
+                        Store.Photo p = Store.addPhoto(cf, filter.startsWith("__") ? "" : filter);
+                        cf.delete();
+                        openEditor(p);
+                        reload();
+                        return;
+                    } catch (Exception e) {
+                        toast("导入失败：" + e.getMessage());
+                    }
                 }
             }
+            reload();
+            return;
         } else if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) {
             try {
                 File tmp = new File(getCacheDir(), "imp.jpg");
@@ -906,25 +824,20 @@ public class MainActivity extends Activity {
         return best;
     }
 
-    /** Activity 被系统回收后回来，把相机拍的图补收进库并进编辑页 */
+    /** 启动时清理内置相机可能遗留的临时文件（拍摄中被杀等） */
     private void recoverCaptureIfAny() {
-        // 只在拍照后 10 分钟内补收，避免把很久以前的残留当新照片
-        long ts = getSharedPreferences("pm", MODE_PRIVATE).getLong("cap_ts", 0);
-        if (ts == 0 || System.currentTimeMillis() - ts > 10 * 60 * 1000L) {
-            getSharedPreferences("pm", MODE_PRIVATE).edit()
-                    .remove("cap_uri").remove("cap_path").apply();
-            return;
+        getSharedPreferences("pm", MODE_PRIVATE).edit()
+                .remove("cap_uri").remove("cap_path").remove("cap_ts").apply();
+        File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+        if (dir == null) return;
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        long now = System.currentTimeMillis();
+        for (File f : fs) {
+            if (f.getName().startsWith("cap_") && now - f.lastModified() > 10 * 60 * 1000L) {
+                f.delete();
+            }
         }
-        File f = copyCapture();
-        if (f == null || !f.exists() || f.length() == 0) f = pendingCaptureFile();
-        if (f == null) return;
-        try {
-            Store.Photo p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
-            f.delete();
-            getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_path").apply();
-            pendingFile = null;
-            openEditor(p);
-        } catch (Exception ignored) { }
     }
 
     @Override

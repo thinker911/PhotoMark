@@ -46,7 +46,7 @@ public class Anno {
         String[] lines = body.split("\n");
         float maxW = 0;
         for (String ln : lines) maxW = Math.max(maxW, t.measureText(ln));
-        float pad = size * 0.62f;
+        float pad = size * 1.24f;     // 上下左右留白（比早期版本加一倍）
         float bw = maxW + pad * 2;
         float bh = lines.length * size * 1.32f + pad * 1.15f;
         float cx = x1 * w, cy = y1 * h;

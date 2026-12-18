@@ -6,6 +6,7 @@ JAR=$SDK/platforms/android-33/android.jar
 JAVA=/home/user/jdk17/bin/java
 JAVAC=/home/user/jdk17/bin/javac
 KEYTOOL=/home/user/jdk17/bin/keytool
+VER=1.0.0
 OUT=build
 PKG=com.thinker.photomark
 rm -rf $OUT && mkdir -p $OUT/compiled $OUT/gen $OUT/classes
@@ -18,7 +19,7 @@ $BT/aapt2 link -o $OUT/base.apk -I $JAR \
   --manifest AndroidManifest.xml \
   --java $OUT/gen \
   --min-sdk-version 26 --target-sdk-version 33 \
-  --version-code 1 --version-name 1.0.0 \
+  --version-code 1 --version-name ${VER} \
   -R $OUT/compiled/res.zip --auto-add-overlay
 
 echo "[3/7] javac"
@@ -37,14 +38,15 @@ echo "[6/7] zipalign"
 $BT/zipalign -f 4 $OUT/unsigned.apk $OUT/aligned.apk
 
 echo "[7/7] 签名"
-KS=build/pm.keystore
+KS=$(cd ..; pwd)/keystore/pm.keystore
+mkdir -p $(dirname $KS)
 if [ ! -f $KS ]; then
   $KEYTOOL -genkeypair -v -keystore $KS -alias pm -keyalg RSA -keysize 2048 \
     -validity 10000 -storepass photomark -keypass photomark \
     -dname "CN=PhotoMark, OU=Thinker, O=Thinker, L=Chengdu, ST=Sichuan, C=CN" >/dev/null 2>&1
 fi
 $BT/apksigner sign --ks $KS --ks-pass pass:photomark --key-pass pass:photomark \
-  --out app-android-release.apk $OUT/aligned.apk
-$BT/apksigner verify --print-certs app-android-release.apk | head -4
-echo "OK -> $(pwd)/app-android-release.apk"
-ls -lh app-android-release.apk
+  --out PhotoMark-v${VER}.apk $OUT/aligned.apk
+$BT/apksigner verify --print-certs PhotoMark-v${VER}.apk | head -4
+echo "OK -> $(pwd)/PhotoMark-v${VER}.apk"
+ls -lh PhotoMark-v${VER}.apk

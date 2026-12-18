@@ -95,7 +95,7 @@ PhotoMark 面向"拍一张、标一下、发出去"的场景：装修量尺、�
 ```bash
 cd app
 ./build.sh
-# 产物：app/app-android-release.apk
+# 产物：app/PhotoMark-v1.0.0.apk
 ```
 
 依赖：JDK 17、Android SDK（platform android-33、build-tools 33.0.2）。脚本会生成自签名 keystore 并签名。

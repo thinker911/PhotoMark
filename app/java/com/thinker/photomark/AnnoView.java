@@ -156,13 +156,12 @@ public class AnnoView extends View {
         if (selected != null && annos.contains(selected)) drawSelection(c, r);
     }
 
-    /** 选中态：虚线框 + 控制点 + 红色 ✕ */
+    /** 选中态：控制点 + 顶部居中的红色 ✕（不再画虚线框） */
     private void drawSelection(Canvas c, RectF r) {
         RectF b = selected.bounds(r.width(), r.height());
-        b.inset(-dpx(6), -dpx(6));
         c.save();
         c.translate(r.left, r.top);
-        c.drawRoundRect(b, dpx(8), dpx(8), selPaint);
+
         dotPaint.setColor(0xFF38C6F4);
         List<PointF> hs = selected.handles(r.width(), r.height());
         for (PointF p : hs) {
@@ -171,16 +170,20 @@ public class AnnoView extends View {
             c.drawCircle(p.x, p.y, dpx(2.6f), dotPaint);
             dotPaint.setColor(0xFF38C6F4);
         }
-        // ✕ 角标（右上角外侧）
-        float cx = b.right + dpx(16), cy = b.top - dpx(10);
+
+        // ✕ 角标：包围框上边中间，太靠顶时翻到框内
+        float cx = b.centerX();
+        float cy = b.top - dpx(12);
+        if (cy < dpx(14)) cy = b.top + dpx(12);
+        cx = Math.max(dpx(14), Math.min(r.width() - dpx(14), cx));
         dotPaint.setColor(0xFFFF5D5D);
-        c.drawCircle(cx, cy, dpx(13), dotPaint);
+        c.drawCircle(cx, cy, dpx(12), dotPaint);
         Paint xp = new Paint(Paint.ANTI_ALIAS_FLAG);
         xp.setColor(0xFFFFFFFF);
         xp.setStrokeWidth(dpx(2f));
         xp.setStrokeCap(Paint.Cap.ROUND);
-        c.drawLine(cx - dpx(4.5f), cy - dpx(4.5f), cx + dpx(4.5f), cy + dpx(4.5f), xp);
-        c.drawLine(cx + dpx(4.5f), cy - dpx(4.5f), cx - dpx(4.5f), cy + dpx(4.5f), xp);
+        c.drawLine(cx - dpx(4.2f), cy - dpx(4.2f), cx + dpx(4.2f), cy + dpx(4.2f), xp);
+        c.drawLine(cx + dpx(4.2f), cy - dpx(4.2f), cx - dpx(4.2f), cy + dpx(4.2f), xp);
         c.restore();
     }
 
@@ -352,9 +355,11 @@ public class AnnoView extends View {
 
     private boolean hitClose(float x, float y, RectF r) {
         RectF b = selected.bounds(r.width(), r.height());
-        b.inset(-dpx(6), -dpx(6));
-        float cx = r.left + b.right + dpx(16);
-        float cy = r.top + b.top - dpx(10);
+        float cx = b.centerX();
+        float cy = b.top - dpx(12);
+        if (cy < dpx(14)) cy = b.top + dpx(12);
+        cx = Math.max(dpx(14), Math.min(r.width() - dpx(14), cx));
+        cx += r.left; cy += r.top;
         return Math.hypot(x - cx, y - cy) < dpx(20);
     }
 

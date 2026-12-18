@@ -108,9 +108,14 @@ public class Icons {
                 cv.drawCircle(12 * u, 12 * u, 7.5f * u, p);
                 break;
             case T_TEXTBOX:
-                cv.drawRoundRect(new RectF(4 * u, 6 * u, 20 * u, 18 * u), 2 * u, 2 * u, p);
-                cv.drawLine(8 * u, 9.5f * u, 16 * u, 9.5f * u, p);
-                cv.drawLine(12 * u, 9.5f * u, 12 * u, 15 * u, p);
+                // 圆角文字框 + 两行文字 + 左上斜箭头指向框
+                cv.drawRoundRect(new RectF(7.4f * u, 7.4f * u, 21.2f * u, 19.6f * u),
+                        2.2f * u, 2.2f * u, p);
+                cv.drawLine(10.8f * u, 11 * u, 16.6f * u, 11 * u, p);
+                cv.drawLine(10.8f * u, 14.2f * u, 14.4f * u, 14.2f * u, p);
+                cv.drawLine(3 * u, 3.4f * u, 7.2f * u, 7.6f * u, p);
+                cv.drawLine(3 * u, 3.4f * u, 5.8f * u, 4.4f * u, p);
+                cv.drawLine(3 * u, 3.4f * u, 4.4f * u, 6.2f * u, p);
                 break;
             case T_TEXT:
                 cv.drawLine(5 * u, 6.5f * u, 19 * u, 6.5f * u, p);

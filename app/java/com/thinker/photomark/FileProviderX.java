@@ -23,8 +23,40 @@ public class FileProviderX extends android.content.ContentProvider {
         return new File(p);
     }
 
+    /** 记录相机是否来访问过文件，便于排查「拍完没图」 */
+    static void log(android.content.Context c, String s) {
+        try {
+            File dir = c.getExternalFilesDir(null);
+            if (dir != null) new File(dir, "capture_provider.txt");
+            java.io.FileWriter w = new java.io.FileWriter(
+                    new File(dir, "capture_provider.txt"), true);
+            w.write(new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date()) + "  " + s + "\n");
+            w.close();
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    public android.content.res.AssetFileDescriptor openAssetFile(Uri uri, String mode)
+            throws FileNotFoundException {
+        log(getContext(), "openAssetFile " + uri + " mode=" + mode);
+        ParcelFileDescriptor pfd = openFile(uri, mode);
+        return new android.content.res.AssetFileDescriptor(pfd, 0,
+                android.content.res.AssetFileDescriptor.UNKNOWN_LENGTH);
+    }
+
+    @Override
+    public android.content.res.AssetFileDescriptor openTypedAssetFile(Uri uri, String mimeTypeFilter,
+            android.os.Bundle opts) throws FileNotFoundException {
+        log(getContext(), "openTypedAssetFile " + uri + " mime=" + mimeTypeFilter);
+        ParcelFileDescriptor pfd = openFile(uri, "w");
+        return new android.content.res.AssetFileDescriptor(pfd, 0,
+                android.content.res.AssetFileDescriptor.UNKNOWN_LENGTH);
+    }
+
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        log(getContext(), "openFile " + uri + " mode=" + mode);
         File f = resolve(uri);
         if (f == null) throw new FileNotFoundException("bad uri");
         File parent = f.getParentFile();

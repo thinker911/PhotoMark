@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
     private void takePhoto() {
         try {
             long ts = System.currentTimeMillis();
-            pendingFile = new File(Store.dirPhotos2(), "cap_" + ts + ".jpg");
+            pendingFile = captureTarget(ts);
             getSharedPreferences("pm", MODE_PRIVATE).edit()
                     .putString("cap_path", pendingFile.getAbsolutePath()).apply();
 
@@ -470,6 +470,14 @@ public class MainActivity extends Activity {
         getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cap_uri").apply();
         if (!ok) { dst.delete(); return null; }
         return dst;
+    }
+
+    /** 相机输出文件：优先外部私有目录，兼容性更好 */
+    private File captureTarget(long ts) {
+        File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+        if (dir == null) dir = Store.dirPhotos2();
+        if (dir != null && !dir.exists()) dir.mkdirs();
+        return new File(dir, "cap_" + ts + ".jpg");
     }
 
     /** 相机只回缩略图（data 里是 Bitmap）时接住 */
@@ -878,12 +886,18 @@ public class MainActivity extends Activity {
             File f = new File(p);
             if (f.exists() && f.length() > 0) return f;
         }
-        File dir = Store.dirPhotos2();
-        File[] fs = dir.listFiles();
-        if (fs == null) return null;
+        java.util.List<File> pool = new ArrayList<>();
+        File[] fs = Store.dirPhotos2().listFiles();
+        if (fs != null) java.util.Collections.addAll(pool, fs);
+        File ext = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+        if (ext != null) {
+            File[] fs2 = ext.listFiles();
+            if (fs2 != null) java.util.Collections.addAll(pool, fs2);
+        }
+        if (pool.isEmpty()) return null;
         File best = null;
         long now = System.currentTimeMillis();
-        for (File f : fs) {
+        for (File f : pool) {
             if (!f.getName().startsWith("cap_")) continue;
             if (f.length() == 0) continue;
             if (now - f.lastModified() > 10 * 60 * 1000L) continue;

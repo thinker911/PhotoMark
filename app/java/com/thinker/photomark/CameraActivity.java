@@ -55,8 +55,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private PreviewView previewView;
     private View frameView;
     private LinearLayout topBar, bottomBar, zoomRow;
-    private final java.util.List<View> spinViews = new java.util.ArrayList<>();
-    private final java.util.HashMap<View, int[]> spinSize = new java.util.HashMap<>();
     private TextView flashBtn;
 
     private ProcessCameraProvider provider;
@@ -161,7 +159,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         TextView cancel = pill("取消", 0xFFF2F6F9, 0x66000000);
         cancel.setOnClickListener(v -> { setResult(RESULT_CANCELED); finish(); });
         top.addView(cancel);
-        spin(cancel);
 
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
@@ -187,7 +184,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rotp.leftMargin = dp(8);
         top.addView(rot, rotp);
-        spin(rot);
 
         TextView flip = pill("切换", 0xFFF2F6F9, 0x66000000);
         flip.setOnClickListener(v -> {
@@ -200,7 +196,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.leftMargin = dp(8);
         top.addView(flip, flp);
-        spin(flip);
 
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -310,28 +305,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             fp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             fp.topMargin = centerY - lh / 2;
             frameView.setLayoutParams(fp);
-        }
-    }
-
-    /** 登记一个「原地旋转」控件：位置不动，只让内容按朝向转，外层尺寸互换以免被裁 */
-    private void spin(View v) {
-        int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-        v.measure(spec, spec);
-        spinSize.put(v, new int[]{v.getMeasuredWidth(), v.getMeasuredHeight()});
-        spinViews.add(v);
-    }
-
-    /** 按 uiDeg 把每个控件就地旋转（不搬位置、不改整块布局） */
-    private void applySpin() {
-        boolean sw = (uiDeg % 180) != 0;
-        for (View v : spinViews) {
-            int[] sz = spinSize.get(v);
-            if (sz == null || v.getLayoutParams() == null) continue;
-            ViewGroup.LayoutParams lp = v.getLayoutParams();
-            lp.width = sw ? sz[1] : sz[0];
-            lp.height = sw ? sz[0] : sz[1];
-            v.setLayoutParams(lp);
-            v.setRotation(uiDeg);
         }
     }
 
@@ -486,7 +459,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             final float z = f;
             touch.setOnClickListener(v -> setDisplayZoom(z));
             zoomRow.addView(touch);
-            spin(touch);
         }
     }
 
@@ -514,15 +486,13 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
         uiDeg = deg;
-        if (base == 1 || base == 3) uiDeg = (base * 90 + manualRot) % 360;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览
             if (imageCapture != null) imageCapture.setTargetRotation(base);
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
-            PmToast.rotation = uiDeg;
-            applySpin();
+            PmToast.rotation = deg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }

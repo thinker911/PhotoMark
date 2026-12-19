@@ -217,21 +217,23 @@ public class SettingsActivity extends Activity {
         c3.addView(backupBox);
         box.addView(c3);
 
-        // ── 存储占用
+        // ── 存储占用（一行：左边名称，右边容量，主题色）
         LinearLayout c4 = PmUi.card(this);
-        c4.addView(PmUi.title(this, "存储占用"));
-        LinearLayout usedRow = PmUi.row(this, "占用", "计算中…", false);
-        usedRow.setPadding(0, dp(12), 0, 0);
+        LinearLayout usedRow = PmUi.row(this, "存储占用", "计算中…", false);
+        usedRow.setPadding(0, dp(2), 0, 0);
         final TextView usedVal = PmUi.valueOf(usedRow);
         usedVal.setTextSize(18);
         usedVal.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        usedVal.setTextColor(0xFFF2F6F9);
+        usedVal.setTextColor(0xFF38C6F4);
+        TextView usedLabel = (TextView) usedRow.getChildAt(0);
+        usedLabel.setTextSize(15);
+        usedLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         c4.addView(usedRow);
         TextView usedSub = new TextView(this);
-        usedSub.setText("本机已占用：原片、标注工程、导出图合计");
-        usedSub.setTextSize(13);
+        usedSub.setText("正在统计本机占用…");
+        usedSub.setTextSize(12.5f);
         usedSub.setTextColor(0xFF7A8794);
-        usedSub.setPadding(0, dp(4), 0, dp(2));
+        usedSub.setPadding(0, dp(6), 0, dp(2));
         c4.addView(usedSub);
         box.addView(c4);
         new Thread(() -> {
@@ -239,8 +241,7 @@ public class SettingsActivity extends Activity {
             final int n = Store.photos().size();
             runOnUiThread(() -> {
                 usedVal.setText(humanSize(bytes));
-                usedSub.setText("本机已占用：" + n + " 张照片，含原图、标注与导出成品"
-                        + "（不含手机相册里的副本）");
+                usedSub.setText(n + " 张照片 · 含原图、标注与导出成品，不含相册副本");
             });
         }).start();
 

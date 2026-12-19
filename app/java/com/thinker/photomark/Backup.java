@@ -212,6 +212,7 @@ public class Backup {
         deleteTree(new File(root, "photos"));
         deleteTree(new File(root, "anno"));
         deleteTree(new File(root, "export"));
+        deleteTree(new File(root, "thumbs"));      // 缩略图缓存按新数据重建，避免串到旧图
         new File(root, "photos.json").delete();
         new File(root, "groups.json").delete();
         new File(root, "photos").mkdirs();

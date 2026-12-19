@@ -486,24 +486,30 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             Store.write(photo.anno(), Anno.listToJson(view.annos()).toString());
             int[] tier = tierSize();
             Bitmap full = Store.decodeSampled(photo.file(), 4096);
+            if (full == null) throw new Exception("原图读不出来");
             int w = full.getWidth(), h = full.getHeight();
             float s = Math.min(1f, (float) tier[1] / Math.max(w, h));
             Bitmap out = view.render(w, h);
+            // 渲染结果是整幅黑而原图不黑 → 底图没画进去，别把坏图存下来
+            if (Store.nearlyBlack(out) && !Store.nearlyBlack(full)) {
+                throw new Exception("渲染结果为空（整幅发黑），已取消保存，请重新进入编辑页再试");
+            }
             if (s < 1f) out = Bitmap.createScaledBitmap(out, Math.round(w * s), Math.round(h * s), true);
             File dir = new File(getFilesDir(), "pm/export");
             if (!dir.exists()) dir.mkdirs();
             try (java.io.FileOutputStream fo = new java.io.FileOutputStream(new File(dir, photo.id + ".jpg"))) {
                 out.compress(Bitmap.CompressFormat.JPEG, tier[0], fo);
             }
-            // 首页缩略图也换成编辑后的样子
+            // 首页缩略图缓存：直接存成品，进 App 不用再渲染一遍
             try {
-                float ts = 480f / Math.max(out.getWidth(), out.getHeight());
-                Bitmap th = Bitmap.createScaledBitmap(out,
-                        Math.max(1, Math.round(out.getWidth() * ts)),
-                        Math.max(1, Math.round(out.getHeight() * ts)), true);
-                try (java.io.FileOutputStream tf = new java.io.FileOutputStream(Store.thumbFile(photo.id))) {
-                    th.compress(Bitmap.CompressFormat.JPEG, 86, tf);
+                float ts = Store.THUMB_SIDE / (float) Math.max(out.getWidth(), out.getHeight());
+                Bitmap th = out;
+                if (ts < 1f) {
+                    th = Bitmap.createScaledBitmap(out,
+                            Math.max(1, Math.round(out.getWidth() * ts)),
+                            Math.max(1, Math.round(out.getHeight() * ts)), true);
                 }
+                Store.putThumb(photo.id, th);
                 if (th != out) th.recycle();
                 Store.markThumbDirty(photo.id);
             } catch (Exception ignored) { }

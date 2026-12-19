@@ -149,6 +149,7 @@ public class Store {
         p.file().delete();
         p.anno().delete();
         thumbFile(p.id).delete();
+        new File(new File(root(CTX), "export"), p.id + ".jpg").delete();
     }
 
     /** 照片的分组已不存在（老数据 / 恢复备份）时，一律按未分组处理并落库 */
@@ -273,23 +274,111 @@ public class Store {
     }
 
     /** 缩略图：优先用磁盘缓存（小 JPEG，冷启动快），没有再解原图并回写缓存 */
+    /** 首页格子 3 列，实际显示约 360px，缓存按这个尺寸做就够 */
+    public static final int THUMB_SIDE = 360;
+
+    /**
+     * 首页缩略图：优先吃缓存，缓存比标注文件旧（说明改过没进缓存）就重建。
+     * 缓存按 RGB_565 解码、只采样到目标尺寸，注意不要在每帧里调用。
+     */
     public static Bitmap loadThumb(Photo p, int maxSide) {
         File t = thumbFile(p.id);
-        if (t.exists()) {
-            Bitmap b = BitmapFactory.decodeFile(t.getAbsolutePath());
-            if (b != null) return b;
+        if (t.exists() && t.length() > 0 && freshThumb(p, t)) {
+            Bitmap b = decodeSampled565(t, maxSide);
+            // 全黑的缓存要区分"坏图"和"本来就是夜景"：原图也黑就当正常
+            if (b != null && (!nearlyBlack(b) || sourceAlsoDark(p))) return b;
+            t.delete();
         }
-        File src = p.file();
-        if (!src.exists()) return null;
-        Bitmap b = decodeSampled(src, maxSide);
-        if (b != null) {
-            try {
-                FileOutputStream o = new FileOutputStream(t);
-                b.compress(Bitmap.CompressFormat.JPEG, 82, o);
-                o.close();
-            } catch (Exception ignored) { }
-        }
+        Bitmap b = renderThumb(p, maxSide);
+        if (b != null) writeThumb(t, b);
         return b;
+    }
+
+    /** 标注工程比缩略图新 → 缓存过期 */
+    private static boolean freshThumb(Photo p, File t) {
+        File a = p.anno();
+        if (!a.exists() || a.length() == 0) return true;
+        return a.lastModified() <= t.lastModified();
+    }
+
+    /** 原图 + 标注重画一张缩略图（缩略图上也要是成品的样子） */
+    public static Bitmap renderThumb(Photo p, int maxSide) {
+        File src = p.file();
+        if (!src.exists() || src.length() == 0) return null;
+        Bitmap base = decodeSampled(src, maxSide);
+        if (base == null) return null;
+        File a = p.anno();
+        if (!a.exists() || a.length() == 0) return base;
+        try {
+            List<Anno> annos = Anno.listFromJson(readAll(a));
+            if (annos.isEmpty()) return base;
+            int w = base.getWidth(), h = base.getHeight();
+            Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(out);
+            c.drawBitmap(base, null, new android.graphics.RectF(0, 0, w, h), null);
+            for (Anno an : annos) an.draw(c, w, h, base);
+            base.recycle();
+            return out;
+        } catch (Exception e) {
+            return base;
+        }
+    }
+
+    private static void writeThumb(File t, Bitmap b) {
+        try (FileOutputStream o = new FileOutputStream(t)) {
+            b.compress(Bitmap.CompressFormat.JPEG, 82, o);
+        } catch (Exception ignored) { }
+    }
+
+    /** 保存编辑后覆写某张的缩略图缓存（首页直接读它） */
+    public static void putThumb(String id, Bitmap b) {
+        if (b == null) return;
+        writeThumb(thumbFile(id), b);
+    }
+
+    /** 原图本身接近全黑（夜景/暗光），缓存黑是正常的 */
+    private static boolean sourceAlsoDark(Photo p) {
+        Bitmap s = null;
+        try {
+            s = decodeSampled(p.file(), 96);
+            return nearlyBlack(s);
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (s != null) s.recycle();
+        }
+    }
+
+    /** 整幅几乎全黑：渲染出问题时的兜底判据，采样 8×8 就够 */
+    public static boolean nearlyBlack(Bitmap b) {
+        if (b == null || b.getWidth() < 1 || b.getHeight() < 1) return true;
+        long sum = 0;
+        int n = 0;
+        for (int y = 1; y <= 8; y++) {
+            for (int x = 1; x <= 8; x++) {
+                int px = b.getPixel(Math.min(b.getWidth() - 1, b.getWidth() * x / 9),
+                        Math.min(b.getHeight() - 1, b.getHeight() * y / 9));
+                int l = (((px >> 16) & 0xFF) * 30 + ((px >> 8) & 0xFF) * 59 + (px & 0xFF) * 11) / 100;
+                sum += l;
+                n++;
+            }
+        }
+        return n > 0 && sum / n < 4;
+    }
+
+    public static Bitmap decodeSampled565(File f, int maxSide) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        int s = 1;
+        while (Math.max(o.outWidth, o.outHeight) / s > maxSide) s *= 2;
+        BitmapFactory.Options o2 = new BitmapFactory.Options();
+        o2.inSampleSize = s;
+        o2.inPreferredConfig = Bitmap.Config.RGB_565;
+        Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+        if (bmp == null) return null;
+        // 缩略图在保存前就转正过，不用再读 EXIF
+        return bmp;
     }
 
     /** 照片实际显示尺寸（已按 EXIF 修正） */

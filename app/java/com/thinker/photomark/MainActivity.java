@@ -69,11 +69,11 @@ public class MainActivity extends Activity {
     private boolean autoScrollRunning;
 
     private final android.util.LruCache<String, Bitmap> thumbs =
-            new android.util.LruCache<String, Bitmap>(12 * 1024 * 1024) {
+            new android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
                 protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
             };
     private final java.util.concurrent.ExecutorService thumbPool =
-            java.util.concurrent.Executors.newFixedThreadPool(3);
+            java.util.concurrent.Executors.newFixedThreadPool(4);
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.Set<String> thumbLoading =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
     private void syncShotCard() {
         if (shotSub == null) return;
         boolean sys = getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", true);
-        shotSub.setText(sys ? "系统相机拍摄，返回后自动进编辑" : "App 内置相机拍摄，返回后自动进编辑");
+        shotSub.setText(sys ? "系统相机拍摄，返回后自动进入编辑" : "App 内置相机拍摄");
     }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setPadding(pad, dp(6), pad, dp(10));
-        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "系统相机拍摄，返回后自动进编辑", this::takePhoto),
+        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "系统相机拍摄，返回后自动进入编辑", this::takePhoto),
                 new LinearLayout.LayoutParams(0, dp(88), 1));
         View sp = new View(this);
         cards.addView(sp, new LinearLayout.LayoutParams(dp(12), 1));
@@ -518,7 +518,7 @@ public class MainActivity extends Activity {
             try {
                 p = Store.addPhoto(f, filter.startsWith("__") ? "" : filter);
                 f.delete();
-                Store.loadThumb(p, 480);
+                Store.loadThumb(p, Store.THUMB_SIDE);
                 int[] sz = Store.shownSize(p.file());
                 if (sz[0] > 0) {
                     getSharedPreferences("pm", MODE_PRIVATE).edit()
@@ -671,7 +671,7 @@ public class MainActivity extends Activity {
                 if (tmp.length() == 0) throw new Exception("照片为空");
                 p = Store.addPhoto(tmp, filter.startsWith("__") ? "" : filter);
                 tmp.delete();
-                Store.loadThumb(p, 480);   // 顺手生成缩略图缓存，首页立即能显示
+                Store.loadThumb(p, Store.THUMB_SIDE);   // 顺手生成缩略图缓存，首页立即能显示
                 // 只有拍照进来的才登记删除；相册导入的永远不动原片
                 if (fromShot) deleteFromGalleryLater = u;
             } catch (Exception e) {
@@ -876,8 +876,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (req == REQ_CAMERA) {
-            // 这台机器的相机不管拍没拍都回 RESULT_CANCELED，不能看返回码，直接去相册找
-            grabShotIfAny();
+            // 内置相机：直接拿它写好的文件进编辑，不再去相册兜底扫描
             String path = data == null ? null : data.getStringExtra("path");
             if (path != null) {
                 File cf = new File(path);
@@ -908,7 +907,7 @@ public class MainActivity extends Activity {
                     while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
                 }
                 Store.Photo p = Store.addPhoto(tmp, filter.startsWith("__") ? "" : filter);
-                Store.loadThumb(p, 480);
+                Store.loadThumb(p, Store.THUMB_SIDE);
                 openEditor(p);
             } catch (Exception e) { toast("导入失败：" + e.getMessage()); }
         } else if (req == 301 && res == RESULT_OK && data != null) {
@@ -1199,7 +1198,7 @@ public class MainActivity extends Activity {
             thumbPool.execute(() -> {
                 try {
                     Bitmap b = thumbs.get(p.id);
-                    if (b == null) { b = Store.loadThumb(p, 480); if (b != null) thumbs.put(p.id, b); }
+                    if (b == null) { b = Store.loadThumb(p, Store.THUMB_SIDE); if (b != null) thumbs.put(p.id, b); }
                 } catch (Exception ignored) {
                 } finally { thumbLoading.remove(p.id); }
             });
@@ -1221,7 +1220,7 @@ public class MainActivity extends Activity {
         thumbPool.execute(() -> {
             Bitmap b = thumbs.get(p.id);
             if (b == null) {
-                try { b = Store.loadThumb(p, 480); } catch (Exception ignored) { }
+                try { b = Store.loadThumb(p, Store.THUMB_SIDE); } catch (Exception ignored) { }
                 if (b != null) thumbs.put(p.id, b);
             }
             final Bitmap fb = b;

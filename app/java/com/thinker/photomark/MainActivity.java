@@ -925,26 +925,30 @@ public class MainActivity extends Activity {
     private void restoreAsync(final Uri src) {
         PmToast.show(this, "正在恢复…", Toast.LENGTH_SHORT);
         new Thread(() -> {
-            String msg;
             boolean ok;
+            String body;
             int[] r = null;
+            int nSet = 0;
+            boolean needPass = false;
             try {
                 r = Backup.restore(this, src);
-                ok = true;
+                nSet = r.length > 2 ? r[2] : 0;
                 android.content.SharedPreferences p = getSharedPreferences("pm", MODE_PRIVATE);
-                boolean needPass = !p.getString("dav_url", "").isEmpty()
+                needPass = !p.getString("dav_url", "").isEmpty()
                         && p.getString("dav_pass", "").isEmpty();
-                msg = "已恢复 " + r[0] + " 张照片、" + r[1] + " 个分组"
-                        + (r.length > 2 && r[2] > 0 ? "，设置已一并恢复" : "（旧备份不含设置）")
-                        + (needPass ? "；WebDAV 密码需重新填写" : "");
+                ok = true;
+                body = "照片　" + r[0] + " 张\n"
+                        + "分组　" + r[1] + " 个\n"
+                        + "设置　" + (nSet > 0 ? "已一并恢复" : "旧备份不含设置")
+                        + (needPass ? "\n密码　需重新填写（WebDAV）" : "");
             } catch (Exception e) {
                 ok = false;
-                msg = "恢复失败：" + e.getMessage();
+                body = String.valueOf(e.getMessage());
             }
             final boolean fOk = ok;
-            final String fMsg = msg;
+            final String fBody = body;
             runOnUiThread(() -> {
-                PmToast.show(this, fMsg, Toast.LENGTH_LONG);
+                PmToast.showCenter(this, fOk ? "恢复完成" : "恢复失败", fBody, 3000);
                 if (fOk) { selected.clear(); reload(); }
             });
         }).start();

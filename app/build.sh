@@ -6,8 +6,8 @@ JAR=$SDK/platforms/android-33/android.jar
 JAVA=/home/user/jdk17/bin/java
 JAVAC=/home/user/jdk17/bin/javac
 KEYTOOL=/home/user/jdk17/bin/keytool
-VER=1.0.82
-VC=83
+VER=1.0.83
+VC=84
 OUT=build
 PKG=com.thinker.photomark
 rm -rf $OUT && mkdir -p $OUT/compiled $OUT/gen $OUT/classes
@@ -26,7 +26,8 @@ $BT/aapt2 link -o $OUT/base.apk -I $JAR \
 echo "[3/7] javac"
 find java $OUT/gen -name '*.java' > $OUT/srcs.txt
 $JAVAC -source 17 -target 17 -nowarn -d $OUT/classes \
-  -classpath $JAR @$OUT/srcs.txt 2>&1 | grep -v "^Note" || true
+  -classpath $JAR @$OUT/srcs.txt 2>&1 | tee $OUT/javac.log | grep -v "^Note" || true
+if grep -q "error:" $OUT/javac.log; then echo "!! javac 有错误，终止"; exit 1; fi
 if [ ! -f $OUT/classes/com/thinker/photomark/MainActivity.class ]; then echo "编译失败"; exit 1; fi
 
 echo "[4/7] d8"

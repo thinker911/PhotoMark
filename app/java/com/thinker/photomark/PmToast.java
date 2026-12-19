@@ -18,6 +18,82 @@ public class PmToast {
 
     private static View current;
 
+    /** 居中结果卡片：标题 + 多行正文，文字全部居中，默认停留 3 秒，点击可立即关闭 */
+    public static void showCenter(Context c, String title, String body, int ms) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            new Handler(Looper.getMainLooper()).post(() -> showCenter(c, title, body, ms));
+            return;
+        }
+        if (!(c instanceof Activity)) { system(c, title + "\n" + body, Math.max(ms, 3000)); return; }
+        Activity a = (Activity) c;
+        ViewGroup root = a.findViewById(android.R.id.content);
+        if (root == null) { system(c, title + "\n" + body, Math.max(ms, 3000)); return; }
+
+        float d = a.getResources().getDisplayMetrics().density;
+        final int maxW = a.getResources().getDisplayMetrics().widthPixels - (int) (64 * d);
+        if (current != null && current.getParent() instanceof ViewGroup) {
+            ((ViewGroup) current.getParent()).removeView(current);
+        }
+        current = null;
+
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding((int) (26 * d), (int) (20 * d), (int) (26 * d), (int) (22 * d));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFF161B22);
+        g.setCornerRadius(18 * d);
+        g.setStroke((int) d, 0x1AFFFFFF);
+        box.setBackground(g);
+
+        TextView t = new TextView(a);
+        t.setText(title);
+        t.setTextSize(15);
+        t.setTextColor(0xFFF2F6F9);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxWidth(maxW - (int) (52 * d));
+        box.addView(t);
+
+        if (body != null && !body.isEmpty()) {
+            TextView b = new TextView(a);
+            b.setText(body);
+            b.setTextSize(13);
+            b.setTextColor(0xFFB6C3CE);
+            b.setGravity(Gravity.CENTER);
+            b.setLineSpacing(6 * d, 1f);
+            b.setMaxWidth(maxW - (int) (52 * d));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.topMargin = (int) (12 * d);
+            box.addView(b, blp);
+        }
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER;
+        root.addView(box, lp);
+
+        box.setAlpha(0f);
+        box.setScaleX(0.96f);
+        box.setScaleY(0.96f);
+        box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(130).start();
+
+        current = box;
+        final View target = box;
+        target.setOnClickListener(v -> dismiss(target));
+        new Handler(Looper.getMainLooper()).postDelayed(() -> dismiss(target),
+                Math.max(1200, ms));
+    }
+
+    private static void dismiss(final View v) {
+        if (v.getParent() == null) return;
+        v.animate().alpha(0f).setDuration(140).withEndAction(() -> {
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        }).start();
+        if (current == v) current = null;
+    }
+
     public static void show(Context c, String msg) {
         show(c, msg, 1400);
     }

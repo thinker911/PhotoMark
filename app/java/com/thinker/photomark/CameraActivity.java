@@ -164,10 +164,14 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        flashBtn = pill("闪光灯 关", 0xFFF2F6F9, 0x66000000);
+        flashBtn = pill("闪光灯\n关", 0xFFF2F6F9, 0x66000000);
+        flashBtn.setTextSize(11);
+        flashBtn.setLineSpacing(0f, 1.0f);
+        flashBtn.setGravity(Gravity.CENTER);
+        flashBtn.setPadding(dp(12), dp(5), dp(12), dp(5));
         flashBtn.setOnClickListener(v -> {
             flashOn = !flashOn;
-            flashBtn.setText(flashOn ? "闪光灯 开" : "闪光灯 关");
+            flashBtn.setText(flashOn ? "闪光灯\n开" : "闪光灯\n关");
             if (imageCapture != null) {
                 imageCapture.setFlashMode(flashOn
                         ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF);
@@ -486,7 +490,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         deg = (deg + manualRot) % 360;
         previewDeg = deg;
         // 横屏时文字另加 90°，文字才是横向的（画面已经正了，文字还得单独跟重力走）
-        uiDeg = (base == 1 || base == 3) ? (deg + 90) % 360 : deg;
+        uiDeg = (base == 1 || base == 3) ? (deg + 270) % 360 : deg;
         // 文字/胶囊用独立角度：预览画面已被 CameraX 自己转正，文字要按手机朝向单独转
         int textDeg = (base == 1) ? 270 : (base == 3) ? 90 : (base == 2) ? 180 : 0;
         textRotationDeg = textDeg;

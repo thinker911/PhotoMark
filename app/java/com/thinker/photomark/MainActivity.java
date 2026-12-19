@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
         alp.gravity = Gravity.CENTER;
         allWrap.addView(selectAllIcon, alp);
         allWrap.setOnClickListener(v -> toggleSelectAll());
-        bar.addView(allWrap, new LinearLayout.LayoutParams(0, dp(40), 1));
+        bar.addView(allWrap, new LinearLayout.LayoutParams(dp(52), dp(40)));   // 全选只用图标，固定在最左
 
         View s0 = new View(this); bar.addView(s0, new LinearLayout.LayoutParams(dp(8), 1));
         bar.addView(smallBtn("移动到分组", () -> moveSelected(null)),

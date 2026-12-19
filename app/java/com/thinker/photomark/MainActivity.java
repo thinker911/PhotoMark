@@ -219,7 +219,7 @@ public class MainActivity extends Activity {
         root.addView(selectBar);
 
         grid = new GridView(this);
-        grid.setNumColumns(3);
+        grid.setNumColumns(4);
         grid.setHorizontalSpacing(dp(7));
         grid.setVerticalSpacing(dp(7));
         grid.setPadding(pad, 0, pad, dp(20));
@@ -1433,7 +1433,7 @@ public class MainActivity extends Activity {
         box.setTag("selmark");
         // 只留一圈细描边，不给照片压色
         View ov = new View(this);
-        ov.setBackground(round(0x00000000, dp(14), Math.max(2, dp(1.5f)), Theme.ACCENT));
+        ov.setBackground(round(0x00000000, dp(12), Math.max(2, dp(1.5f)), Theme.ACCENT));
         box.addView(ov, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 与分类管理多选同款：实心圆 + 矢量勾
@@ -1442,11 +1442,11 @@ public class MainActivity extends Activity {
         cir.setColor(Theme.ACCENT);
         ImageView ck = new ImageView(this);
         ck.setBackground(cir);
-        ck.setImageBitmap(Icons.make(this, Icons.CHECK, Theme.ACCENT_INK, dp(13)));
-        ck.setPadding(dp(4.5f), dp(4.5f), dp(4.5f), dp(4.5f));
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22));
+        ck.setImageBitmap(Icons.make(this, Icons.CHECK, Theme.ACCENT_INK, dp(12)));
+        ck.setPadding(dp(4), dp(4), dp(4), dp(4));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(20), dp(20));
         clp.gravity = Gravity.TOP | Gravity.RIGHT;
-        clp.setMargins(0, dp(6), dp(6), 0);
+        clp.setMargins(0, dp(5), dp(5), 0);
         box.addView(ck, clp);
         f.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1649,13 +1649,13 @@ public class MainActivity extends Activity {
 
         public View getView(int i, View cv, ViewGroup parent) {
             FrameLayout f = new FrameLayout(MainActivity.this);
-            int side = (getResources().getDisplayMetrics().widthPixels - dp(16) * 2 - dp(8)) / 3;
+            int side = (getResources().getDisplayMetrics().widthPixels - dp(16) * 2 - dp(7) * 3) / 4;
             int hSide = Math.round(side * 1.851f);           // 跟拍摄竖屏比例 1:1.851 一致，不裁切
             f.setLayoutParams(new GridView.LayoutParams(side, hSide));
 
             ImageView iv = new ImageView(MainActivity.this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setBackground(round(Theme.CARD2, dp(14), 0, 0));
+            iv.setBackground(round(Theme.CARD2, dp(12), 0, 0));
             iv.setClipToOutline(true);
             iv.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
             final Store.Photo p = current.get(i);

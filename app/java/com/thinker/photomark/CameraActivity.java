@@ -814,6 +814,13 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            // 不用转也不用裁、尺寸也没超上限 → 原文件直接用，别白压一次
+            if (deg == 0 && aspect > 0.05f) {
+                float a0 = (float) o.outWidth / (float) o.outHeight;
+                boolean needCrop = a0 > aspect * 1.001f || a0 < aspect / 1.001f;
+                boolean needScale = Math.max(o.outWidth, o.outHeight) > 4096;
+                if (!needCrop && !needScale) return;
+            }
             int s = 1;
             while (Math.max(o.outWidth, o.outHeight) / s > 4096) s *= 2;
             BitmapFactory.Options o2 = new BitmapFactory.Options();
@@ -841,7 +848,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 }
             }
             FileOutputStream fo = new FileOutputStream(f);
-            out.compress(Bitmap.CompressFormat.JPEG, 93, fo);
+            out.compress(Bitmap.CompressFormat.JPEG, 97, fo);   // 中间文件尽量少损，最终质量留给保存档位
             fo.close();
             if (out != cur) out.recycle();
             if (cur != src) cur.recycle();

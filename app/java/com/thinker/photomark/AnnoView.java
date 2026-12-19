@@ -53,6 +53,11 @@ public class AnnoView extends View {
     private float downRawX, downRawY;
     public Listener listener;
 
+    // ── 双指缩放（1.0x ~ 8.0x）：只影响显示，不影响标注坐标与保存
+    private float zoom = 1f, panX = 0f, panY = 0f;
+    private boolean pinching, swallow;
+    private float pinchStartDist, pinchStartZoom, pinchBaseX, pinchBaseY;
+
     private final Paint bg = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint selPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -163,6 +168,13 @@ public class AnnoView extends View {
         c.drawColor(Theme.BG);
         if (bmp == null) return;
         RectF r = imgRect();
+        // 图片与标注一起跟随双指缩放，控制点另外按屏幕尺寸画
+        c.save();
+        if (zoom != 1f || panX != 0f || panY != 0f) {
+            c.translate(getWidth() / 2f + panX, getHeight() / 2f + panY);
+            c.scale(zoom, zoom);
+            c.translate(-getWidth() / 2f, -getHeight() / 2f);
+        }
         c.drawBitmap(bmp, null, r, bg);
         // 标注坐标是相对图片的，横图留边时必须先平移到图片左上角
         c.save();
@@ -176,38 +188,41 @@ public class AnnoView extends View {
         if (active != null && !annos.contains(active) && activeVisible)
             active.draw(c, r.width(), r.height(), bmp);
         c.restore();
+        c.restore();
         if (selected != null && annos.contains(selected)) drawSelection(c, r);
     }
 
-    /** 选中态：控制点 + 顶部居中的红色 ✕（不再画虚线框） */
+    /** 选中态：控制点 + 顶部居中的红色 ✕（画在屏幕坐标里，放大后大小不变） */
     private void drawSelection(Canvas c, RectF r) {
         RectF b = selected.bounds(r.width(), r.height());
-        c.save();
-        c.translate(r.left, r.top);
+        List<PointF> hs = selected.handles(r.width(), r.height());
+        RectF sb = new RectF(scrX(r.left + b.left), scrY(r.top + b.top),
+                scrX(r.left + b.right), scrY(r.top + b.bottom));
 
         dotPaint.setColor(Theme.ACCENT);
-        List<PointF> hs = selected.handles(r.width(), r.height());
         // 非文字：只有一个「大小」点，落在标注外侧，用细连线指出归属
         if (hs.size() == 1 && selected.type != Anno.TEXT) {
             PointF p = hs.get(0);
-            float fx = Math.max(b.left, Math.min(b.right, p.x));
-            float fy = Math.max(b.top, Math.min(b.bottom, p.y));
+            float px = scrX(r.left + p.x), py = scrY(r.top + p.y);
+            float fx = Math.max(sb.left, Math.min(sb.right, px));
+            float fy = Math.max(sb.top, Math.min(sb.bottom, py));
             Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
             lp.setStyle(Paint.Style.STROKE);
             lp.setStrokeWidth(dpx(1.2f));
             lp.setColor(0x8C38C6F4);
-            c.drawLine(fx, fy, p.x, p.y, lp);
+            c.drawLine(fx, fy, px, py, lp);
         }
         for (PointF p : hs) {
-            c.drawCircle(p.x, p.y, dpx(5.5f), dotPaint);
+            float px = scrX(r.left + p.x), py = scrY(r.top + p.y);
+            c.drawCircle(px, py, dpx(5.5f), dotPaint);
             dotPaint.setColor(Theme.BG);
-            c.drawCircle(p.x, p.y, dpx(2.6f), dotPaint);
+            c.drawCircle(px, py, dpx(2.6f), dotPaint);
             dotPaint.setColor(Theme.ACCENT);
         }
 
         // ✕ 角标：包围框上边中间，太靠顶或超出图片时一律收回图片内
         PointF cp = closePos(b, r);
-        float cx = cp.x, cy = cp.y;
+        float cx = scrX(r.left + cp.x), cy = scrY(r.top + cp.y);
         dotPaint.setColor(Theme.DANGER);
         c.drawCircle(cx, cy, dpx(12), dotPaint);
         Paint xp = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -216,7 +231,6 @@ public class AnnoView extends View {
         xp.setStrokeCap(Paint.Cap.ROUND);
         c.drawLine(cx - dpx(4.2f), cy - dpx(4.2f), cx + dpx(4.2f), cy + dpx(4.2f), xp);
         c.drawLine(cx + dpx(4.2f), cy - dpx(4.2f), cx - dpx(4.2f), cy + dpx(4.2f), xp);
-        c.restore();
     }
 
     /** ✕ 角标位置（图片坐标系），绘制与命中共用 */
@@ -264,6 +278,28 @@ public class AnnoView extends View {
         return hi < lo ? (lo + hi) / 2f : Math.max(lo, Math.min(hi, v));
     }
 
+    /** 基准坐标（未缩放的视图坐标）→ 屏幕坐标 */
+    private float scrX(float bx) {
+        float cx = getWidth() / 2f;
+        return (bx - cx) * zoom + cx + panX;
+    }
+
+    private float scrY(float by) {
+        float cy = getHeight() / 2f;
+        return (by - cy) * zoom + cy + panY;
+    }
+
+    /** 屏幕坐标 → 基准坐标 */
+    private float baseX(float sx) {
+        float cx = getWidth() / 2f;
+        return (sx - cx - panX) / zoom + cx;
+    }
+
+    private float baseY(float sy) {
+        float cy = getHeight() / 2f;
+        return (sy - cy - panY) / zoom + cy;
+    }
+
     private float nx(float x) {
         RectF r = imgRect();
         return (x - r.left) / r.width();
@@ -277,10 +313,29 @@ public class AnnoView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (bmp == null) return false;
-        RectF r = imgRect();
-        float x = e.getX(), y = e.getY();
+        int action = e.getActionMasked();
 
-        switch (e.getActionMasked()) {
+        // 双指：捏合缩放 + 平移；单指行为完全不变
+        if (action == MotionEvent.ACTION_POINTER_DOWN) { startPinch(e); return true; }
+        if (pinching) {
+            if (action == MotionEvent.ACTION_MOVE) { movePinch(e); return true; }
+            if (action == MotionEvent.ACTION_POINTER_UP) { finishPinch(false); return true; }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                finishPinch(true);
+                return true;
+            }
+            return true;
+        }
+        // 捏合结束后剩的那根手指：忽略到抬起为止，避免顺手画出东西
+        if (swallow) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) swallow = false;
+            return true;
+        }
+
+        RectF r = imgRect();
+        float x = baseX(e.getX()), y = baseY(e.getY());
+
+        switch (action) {
             case MotionEvent.ACTION_DOWN: {
                 if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
                 downX = lastX = nx(x); downY = lastY = ny(y);
@@ -503,10 +558,108 @@ public class AnnoView extends View {
         return true;
     }
 
+    /** 双指落下：先了结单指那条线，再进入缩放 */
+    private void startPinch(MotionEvent e) {
+        if (moving) { revertLastUndo(); moving = false; }        // 拖动中的标注回原位
+        if (handleIdx >= 0) { revertLastUndo(); handleIdx = -1; } // 拉控制点也回原位
+        if (active != null) {
+            if (movedFar) commitActive();   // 已经画过阈值：这一笔留下
+            else active = null;             // 还没动：判成误触，图上不留痕
+            invalidate();
+        }
+        pinching = true;
+        swallow = true;
+        pinchStartDist = Math.max(1f, pinchDist(e));
+        pinchStartZoom = zoom;
+        float fx = (e.getX(0) + e.getX(1)) / 2f, fy = (e.getY(0) + e.getY(1)) / 2f;
+        pinchBaseX = baseX(fx);
+        pinchBaseY = baseY(fy);
+    }
+
+    private void movePinch(MotionEvent e) {
+        float d = Math.max(1f, pinchDist(e));
+        float z = Math.max(1f, Math.min(8f, pinchStartZoom * d / pinchStartDist));
+        float fx = (e.getX(0) + e.getX(1)) / 2f, fy = (e.getY(0) + e.getY(1)) / 2f;
+        float cx = getWidth() / 2f, cy = getHeight() / 2f;
+        zoom = z;
+        panX = fx - cx - (pinchBaseX - cx) * z;
+        panY = fy - cy - (pinchBaseY - cy) * z;
+        clampPan();
+        invalidate();
+    }
+
+    private void finishPinch(boolean lastFingerUp) {
+        pinching = false;
+        swallow = !lastFingerUp;
+        if (zoom < 1.02f) { zoom = 1f; panX = 0f; panY = 0f; }
+        else clampPan();
+        invalidate();
+    }
+
+    private float pinchDist(MotionEvent e) {
+        if (e.getPointerCount() < 2) return pinchStartDist;
+        float dx = e.getX(0) - e.getX(1), dy = e.getY(0) - e.getY(1);
+        return (float) Math.hypot(dx, dy);
+    }
+
+    /** 平移限制：图片比视图大时不许拖出空白，比视图小时一律居中 */
+    private void clampPan() {
+        RectF r = imgRect();
+        float vw = getWidth(), vh = getHeight();
+        float w = r.width() * zoom, h = r.height() * zoom;
+        if (w <= vw) panX = 0f;
+        else {
+            float l = (r.left - vw / 2f) * zoom + vw / 2f + panX;
+            float rr = l + w;
+            if (l > 0f) panX -= l;
+            else if (rr < vw) panX += vw - rr;
+        }
+        if (h <= vh) panY = 0f;
+        else {
+            float t = (r.top - vh / 2f) * zoom + vh / 2f + panY;
+            float b = t + h;
+            if (t > 0f) panY -= t;
+            else if (b < vh) panY += vh - b;
+        }
+    }
+
+    /** 把正在画的那一笔直接落到列表里（双指打断时用） */
+    private void commitActive() {
+        Anno created = active;
+        active = null;
+        if (created == null || created.type == Anno.TEXT) return;
+        if (created.type == Anno.PEN) {
+            if (created.path == null || created.path.size() < 2) return;
+            created.x1 = created.x2 = created.path.get(0).x;
+            created.y1 = created.y2 = created.path.get(0).y;
+            for (PointF p : created.path) {
+                created.x1 = Math.min(created.x1, p.x); created.x2 = Math.max(created.x2, p.x);
+                created.y1 = Math.min(created.y1, p.y); created.y2 = Math.max(created.y2, p.y);
+            }
+        } else {
+            float dx = Math.abs(created.x2 - created.x1), dy = Math.abs(created.y2 - created.y1);
+            if (dx < 0.008f && dy < 0.008f) return;
+        }
+        pushUndo();
+        annos.add(created);
+        if (listener != null) listener.onChanged();
+    }
+
+    /** 撤掉最近一次 pushUndo（拖动/拉点时被双指打断，回到原位） */
+    private void revertLastUndo() {
+        if (undo.isEmpty()) return;
+        List<Anno> snap = undo.remove(undo.size() - 1);
+        annos.clear();
+        annos.addAll(snap);
+        selected = null;
+        if (listener != null) { listener.onSelectionChanged(false); listener.onChanged(); }
+        invalidate();
+    }
+
     private boolean hitClose(float x, float y, RectF r) {
         RectF b = selected.bounds(r.width(), r.height());
         PointF cp = closePos(b, r);
-        return Math.hypot(x - (cp.x + r.left), y - (cp.y + r.top)) < dpx(20);
+        return Math.hypot(x - (cp.x + r.left), y - (cp.y + r.top)) < dpx(20) / zoom;
     }
 
     private int hitHandle(float x, float y, RectF r) {
@@ -514,7 +667,7 @@ public class AnnoView extends View {
         for (int i = 0; i < hs.size(); i++) {
             float hx = r.left + hs.get(i).x;
             float hy = r.top + hs.get(i).y;
-            if (Math.hypot(x - hx, y - hy) < dpx(22)) return i;
+            if (Math.hypot(x - hx, y - hy) < dpx(22) / zoom) return i;
         }
         return -1;
     }

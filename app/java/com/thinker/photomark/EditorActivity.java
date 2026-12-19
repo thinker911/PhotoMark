@@ -112,7 +112,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
         view = new AnnoView(this);
         view.listener = this;
-        Bitmap bmp = Store.decodeSampled(photo.file(), 2048);
+        Bitmap bmp = Store.decodeSampled(photo.file(), 4096);   // 与原片同分辨率，双指放大才看得清
         view.setBitmap(bmp);
         try {
             if (photo.anno().exists()) view.setAnnos(Anno.listFromJson(Store.readAll(photo.anno())));
@@ -643,7 +643,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
     private int[] tierSize() {
         String t = getSharedPreferences("pm", MODE_PRIVATE).getString("tier", "mid");
-        if (t.equals("high")) return new int[]{92, 4096};
+        if (t.equals("high")) return new int[]{96, 4096};
         if (t.equals("low")) return new int[]{82, 1600};
         return new int[]{88, 2560};
     }

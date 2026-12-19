@@ -69,6 +69,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private float minZoom = 1f;
     private float maxZoom = 1f;
     private boolean bound = false;
+    private boolean starting = false;
+    private int startTries = 0;
     private boolean taking = false;
     private File outFile;
 
@@ -85,7 +87,38 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         lifecycleRegistry.setCurrentState(Lifecycle.State.CREATED);
+        try {
+            buildUi();
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, 9);
+            } else {
+                previewView.post(this::startCamera);
+            }
+        } catch (Throwable t) {
+            showFatal(t);
+        }
+    }
 
+    /** 相机页任何异常都不闪退，直接显示原因，方便定位 */
+    private void showFatal(Throwable t) {
+        try {
+            if (rootF == null) return;
+            String msg = "相机初始化失败\n" + t.getClass().getName() + "\n" + t.getMessage();
+            TextView tvErr = new TextView(this);
+            tvErr.setText(msg);
+            tvErr.setTextSize(14);
+            tvErr.setTextColor(0xFFFF6B6B);
+            tvErr.setBackgroundColor(0xE6070A0D);
+            tvErr.setPadding(dp(16), dp(16), dp(16), dp(16));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.CENTER;
+            rootF.addView(tvErr, lp);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void buildUi() {
         FrameLayout root = new FrameLayout(this);
         rootF = root;
         root.setBackgroundColor(0xFF070A0D);
@@ -223,14 +256,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         previewView.setOnTouchListener((v, e) -> pinch.onTouchEvent(e));
 
         root.addOnLayoutChangeListener((v, l, t, r, bb, ol, ot, or, ob) -> layoutFrame());
-
-        lifecycleRegistry.setCurrentState(Lifecycle.State.STARTED);
-
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, 9);
-        } else {
-            previewView.post(this::startCamera);
-        }
     }
 
     /** 取景框 1:1.851，贴底、不超出顶部控制条，绝不拉伸 */
@@ -279,7 +304,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         super.onRequestPermissionsResult(code, p, r);
         if (code == 9) {
             if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) {
-                previewView.post(this::startCamera);
+                if (previewView != null) previewView.post(this::startCamera);
             } else {
                 PmToast.show(this, "没有相机权限，无法拍照");
                 setResult(RESULT_CANCELED);
@@ -291,19 +316,28 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     // ---------- CameraX ----------
 
     private void startCamera() {
+        if (provider != null || starting) return;
         if (previewView.getWidth() == 0 || previewView.getHeight() == 0) {
-            previewView.post(this::startCamera);
+            if (startTries++ < 60) previewView.postDelayed(this::startCamera, 32);
             return;
         }
-        ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(this);
-        future.addListener(() -> {
-            try {
-                provider = future.get();
-                bindUseCases();
-            } catch (Exception e) {
-                PmToast.show(this, "相机不可用：" + e.getMessage());
-            }
-        }, ContextCompat.getMainExecutor(this));
+        starting = true;
+        try {
+            ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(this);
+            future.addListener(() -> {
+                try {
+                    provider = future.get();
+                    starting = false;
+                    bindUseCases();
+                } catch (Throwable e) {
+                    starting = false;
+                    showFatal(e);
+                }
+            }, ContextCompat.getMainExecutor(this));
+        } catch (Throwable e) {
+            starting = false;
+            showFatal(e);
+        }
     }
 
     private void bindUseCases() {
@@ -332,9 +366,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
             camera.getCameraInfo().getZoomState().observe(this, this::onZoomState);
             buildZoomChips();
-        } catch (Exception e) {
+        } catch (Throwable e) {
             bound = false;
-            PmToast.show(this, "预览初始化失败：" + e.getMessage());
+            showFatal(e);
         }
     }
 
@@ -414,7 +448,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         try {
             base = getWindowManager().getDefaultDisplay().getRotation();
         } catch (Exception ignored) { }
-        int target = ((base / 90) + (manualRot / 90)) % 4;
+        int target = (base + (manualRot / 90)) % 4;   // base 已是 Surface.ROTATION_*：0/1/2/3
         if (preview != null) preview.setTargetRotation(target);
         if (imageCapture != null) imageCapture.setTargetRotation(target);
     }

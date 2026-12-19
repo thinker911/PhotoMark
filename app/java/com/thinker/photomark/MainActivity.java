@@ -13,6 +13,7 @@ import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -59,6 +60,12 @@ public class MainActivity extends Activity {
     private GridAdapter adapter;
     private List<Store.Photo> current = new ArrayList<>();
     private long lastBackTime;
+
+    // 刷选：长按进入，滑过即加选/减选
+    private boolean dragSelect, dragAdd, dragMoved;
+    private float dragDownX, dragDownY, dragCurX, dragCurY;
+    private int dragLastPos = -1, autoDy;
+    private boolean autoScrollRunning;
 
     private final android.util.LruCache<String, Bitmap> thumbs =
             new android.util.LruCache<String, Bitmap>(12 * 1024 * 1024) {
@@ -201,14 +208,17 @@ public class MainActivity extends Activity {
         adapter = new GridAdapter();
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> {
+            if (dragSelect) return;
             Store.Photo ph = current.get(pos);
             if (selected.isEmpty()) openEditor(ph);
             else toggleSelect(ph);
         });
         grid.setOnItemLongClickListener((p, v, pos, id) -> {
-            toggleSelect(current.get(pos));
+            if (pos < 0 || pos >= current.size()) return true;
+            startBrush(pos);
             return true;
         });
+        grid.setOnTouchListener((v, e) -> onGridTouch(e));
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         overlay = new FrameLayout(this);
@@ -907,7 +917,12 @@ public class MainActivity extends Activity {
             try {
                 r = Backup.restore(this, src);
                 ok = true;
-                msg = "已恢复 " + r[0] + " 张照片、" + r[1] + " 个分组";
+                android.content.SharedPreferences p = getSharedPreferences("pm", MODE_PRIVATE);
+                boolean needPass = !p.getString("dav_url", "").isEmpty()
+                        && p.getString("dav_pass", "").isEmpty();
+                msg = "已恢复 " + r[0] + " 张照片、" + r[1] + " 个分组"
+                        + (r.length > 2 && r[2] > 0 ? "，设置已一并恢复" : "（旧备份不含设置）")
+                        + (needPass ? "；WebDAV 密码需重新填写" : "");
             } catch (Exception e) {
                 ok = false;
                 msg = "恢复失败：" + e.getMessage();
@@ -1217,6 +1232,7 @@ public class MainActivity extends Activity {
 
     private void syncSelectBar() {
         if (selectBar == null) return;
+        if (dragSelect) return;          // 刷选期间不改操作条占位，免得网格在手势中变形
         boolean show = !selected.isEmpty();
         selectBar.setVisibility(show ? View.VISIBLE : View.GONE);
         if (selectAllIcon != null) {
@@ -1232,6 +1248,166 @@ public class MainActivity extends Activity {
         else selected.add(p.id);
         syncSelectBar();
         adapter.notifyDataSetChanged();
+    }
+
+    /** 长按进入刷选：原未选中→加选刷；原已选中→反选刷（长按本身不再把它取消） */
+    private void startBrush(int pos) {
+        String id = current.get(pos).id;
+        dragAdd = !selected.contains(id);
+        dragSelect = true;
+        dragMoved = false;
+        dragLastPos = pos;
+        if (dragAdd) {
+            selected.add(id);
+            applyMark(pos, true);
+        }
+        haptic();
+    }
+
+    private boolean onGridTouch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                dragDownX = e.getX();
+                dragDownY = e.getY();
+                dragMoved = false;
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (!dragSelect) return false;
+                dragCurX = e.getX();
+                dragCurY = e.getY();
+                if (!dragMoved) {
+                    if (Math.abs(dragCurX - dragDownX) < dp(8)
+                            && Math.abs(dragCurY - dragDownY) < dp(8)) return true;
+                    dragMoved = true;
+                    dragLastPos = -1;            // 越过阈值：以当前落点重新起刷
+                }
+                paintBrush(dragCurX, dragCurY);
+                updateEdgeScroll(dragCurY);
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                stopEdgeScroll();
+                if (dragSelect) {
+                    dragSelect = false;
+                    dragLastPos = -1;
+                    syncSelectBar();
+                    adapter.notifyDataSetChanged();
+                    return true;
+                }
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /** 手指落点换算成格子，快滑时把跳过的格子补齐 */
+    private void paintBrush(float x, float y) {
+        int pos = grid.pointToPosition(Math.round(x), Math.round(y));
+        if (pos == GridView.INVALID_POSITION) return;
+        int from = dragLastPos;
+        if (from < 0) {
+            brushOne(pos);
+            dragLastPos = pos;
+            return;
+        }
+        if (pos == from) return;
+        int step = pos > from ? 1 : -1;
+        for (int i = from + step; ; i += step) {
+            brushOne(i);
+            if (i == pos) break;
+        }
+        dragLastPos = pos;
+    }
+
+    private void brushOne(int pos) {
+        if (pos < 0 || pos >= current.size()) return;
+        String id = current.get(pos).id;
+        if (dragAdd) {
+            if (selected.contains(id)) return;
+            selected.add(id);
+            applyMark(pos, true);
+            haptic();
+        } else {
+            if (!selected.contains(id)) return;
+            selected.remove(id);
+            applyMark(pos, false);
+            haptic();
+        }
+    }
+
+    private void applyMark(int pos, boolean on) {
+        View cell = grid.getChildAt(pos - grid.getFirstVisiblePosition());
+        if (cell == null) { adapter.notifyDataSetChanged(); return; }
+        decorate(cell, on);
+    }
+
+    /** 选中遮罩就地加/去：拖动中每帧都重建整屏既卡又会让缩略图闪 */
+    private void decorate(View cell, boolean on) {
+        if (!(cell instanceof FrameLayout)) return;
+        FrameLayout f = (FrameLayout) cell;
+        View mark = f.findViewWithTag("selmark");
+        if (!on) {
+            if (mark != null) f.removeView(mark);
+            return;
+        }
+        if (mark != null) return;
+        FrameLayout box = new FrameLayout(this);
+        box.setTag("selmark");
+        View ov = new View(this);
+        ov.setBackground(round(0x6638C6F4, dp(14), dp(2), 0xFF38C6F4));
+        box.addView(ov, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView ck = new TextView(this);
+        ck.setText("✓");
+        ck.setTextColor(0xFF05222E);
+        ck.setTextSize(14);
+        ck.setGravity(Gravity.CENTER);
+        ck.setBackground(round(0xFF38C6F4, dp(11), 0, 0));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22));
+        clp.gravity = Gravity.TOP | Gravity.RIGHT;
+        clp.setMargins(0, dp(6), dp(6), 0);
+        box.addView(ck, clp);
+        f.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** 贴上下边缘时按帧滚动，滚完接着刷 */
+    private void updateEdgeScroll(float y) {
+        int h = grid.getHeight();
+        int edge = dp(56);
+        int dy = 0;
+        if (y < edge) dy = -dp(9);
+        else if (y > h - edge) dy = dp(9);
+        autoDy = dy;
+        if (dy == 0) { removeBrushScroll(); return; }
+        if (autoScrollRunning) return;
+        autoScrollRunning = true;
+        ui.post(brushScroll);
+    }
+
+    private final Runnable brushScroll = new Runnable() {
+        public void run() {
+            if (!dragSelect || autoDy == 0) { autoScrollRunning = false; return; }
+            grid.scrollListBy(autoDy);
+            paintBrush(dragCurX, dragCurY);
+            ui.postDelayed(this, 16);
+        }
+    };
+
+    private void stopEdgeScroll() {
+        autoDy = 0;
+        removeBrushScroll();
+    }
+
+    private void removeBrushScroll() {
+        autoScrollRunning = false;
+        ui.removeCallbacks(brushScroll);
+    }
+
+    private void haptic() {
+        try {
+            grid.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        } catch (Exception ignored) { }
     }
 
     private void moveSelected(String ignored) {
@@ -1387,22 +1563,7 @@ public class MainActivity extends Activity {
             }
             f.addView(iv);
 
-            if (selected.contains(p.id)) {
-                View ov = new View(MainActivity.this);
-                ov.setBackground(round(0x6638C6F4, dp(14), dp(2), 0xFF38C6F4));
-                ov.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
-                f.addView(ov);
-                TextView ck = new TextView(MainActivity.this);
-                ck.setText("✓");
-                ck.setTextColor(0xFF05222E);
-                ck.setTextSize(14);
-                ck.setGravity(Gravity.CENTER);
-                ck.setBackground(round(0xFF38C6F4, dp(11), 0, 0));
-                FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22));
-                clp.gravity = Gravity.TOP | Gravity.RIGHT;
-                clp.setMargins(0, dp(6), dp(6), 0);
-                f.addView(ck, clp);
-            }
+            decorate(f, selected.contains(p.id));
             return f;
         }
     }

@@ -257,6 +257,8 @@ public class WebDavActivity extends Activity {
                     fail("认证失败：" + err + "。123 云盘要用网页端生成的 WebDAV 独立密码");
                 } else if (err.contains("404")) {
                     fail("路径不存在：" + err + "，检查地址与目录名");
+                } else if (err.contains("405")) {
+                    fail("目标目录不可写：" + err + "。请在 NAS 上先建好该目录，或确认账号有写入权限");
                 } else if (err.startsWith("HTTP ")) {
                     fail("服务器拒绝写入：" + err);
                 } else {

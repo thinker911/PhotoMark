@@ -15,8 +15,21 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
-/** .pmbak 单文件备份：manifest + data.json + projects/ + originals/ + photos/ */
+/** .pmbak 单文件备份：manifest + settings.json + data.json + projects/ + originals/ + photos/ */
 public class Backup {
+
+    private static final String PREFS = "pm";
+
+    /** 不进备份：WebDAV 密码、一次性标记、拍摄临时态、本机相机校准 */
+    private static final String[] SKIP = {
+            "dav_pass", "pending_del", "pending_shoot_at", "cap_path",
+            "asked_all_files", "cam_rot2"
+    };
+
+    private static boolean skip(String k) {
+        for (String s : SKIP) if (s.equals(k)) return true;
+        return false;
+    }
 
     public static void export(Context ctx, Uri dest) throws Exception {
         try (OutputStream os = ctx.getContentResolver().openOutputStream(dest)) {
@@ -39,12 +52,13 @@ public class Backup {
         try (ZipOutputStream zos = new ZipOutputStream(os)) {
             JSONObject mf = new JSONObject();
             mf.put("app", "PhotoMark");
-            mf.put("version", 1);
+            mf.put("version", 2);
             mf.put("time", System.currentTimeMillis());
             zos.putNextEntry(new ZipEntry("manifest.json"));
             zos.write(mf.toString().getBytes("UTF-8"));
             zos.closeEntry();
 
+            addSettings(zos, ctx);
             addIfExists(zos, "data.json", new File(root, "photos.json"));
             addIfExists(zos, "groups.json", new File(root, "groups.json"));
             zipDir(new File(root, "photos"), "originals/", zos, null);
@@ -54,8 +68,50 @@ public class Backup {
         }
     }
 
-    private static void addIfExists(ZipOutputStream zos, String name, File f) throws Exception {
-        if (f != null && f.isFile() && f.length() > 0) add(zos, name, f);
+    /** 把 pm 偏好导出成 settings.json（不含密码等 SKIP 项） */
+    private static void addSettings(ZipOutputStream zos, Context ctx) throws Exception {
+        android.content.SharedPreferences sp =
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONObject o = new JSONObject();
+        for (java.util.Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+            String k = e.getKey();
+            if (skip(k)) continue;
+            Object v = e.getValue();
+            if (v instanceof Boolean || v instanceof Integer || v instanceof Long
+                    || v instanceof Float || v instanceof String) o.put(k, v);
+        }
+        if (o.length() == 0) return;
+        zos.putNextEntry(new ZipEntry("settings.json"));
+        zos.write(o.toString().getBytes("UTF-8"));
+        zos.closeEntry();
+    }
+
+    /** 把备份里的设置写回偏好；返回成功写入的项数。备份里没有的键保持原值 */
+    private static int applySettings(Context ctx, File f) {
+        int n = 0;
+        try {
+            JSONObject o = new JSONObject(readAllStr(f));
+            android.content.SharedPreferences.Editor ed =
+                    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (skip(k)) continue;
+                Object v = o.opt(k);
+                if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
+                else if (v instanceof Integer) ed.putInt(k, (Integer) v);
+                else if (v instanceof Long) ed.putLong(k, (Long) v);
+                else if (v instanceof Double) ed.putFloat(k, ((Double) v).floatValue());
+                else if (v instanceof String) ed.putString(k, (String) v);
+                else continue;
+                n++;
+            }
+            ed.apply();
+        } catch (Exception ignored) { }
+        return n;
+    }
+
+    private static void addIfExists(ZipOutputStream zos, String name, File f) throws Exception {        if (f != null && f.isFile() && f.length() > 0) add(zos, name, f);
     }
 
     private static void zipDir(File dir, String prefix, ZipOutputStream zos, String only) throws Exception {
@@ -82,7 +138,7 @@ public class Backup {
         zos.closeEntry();
     }
 
-    /** 恢复备份：先解到临时目录校验，通过后才替换现有数据；返回 {照片数, 分组数} */
+    /** 恢复备份：先解到临时目录校验，通过后才替换现有数据；返回 {照片数, 分组数, 设置项数} */
     public static int[] restore(Context ctx, Uri src) throws Exception {
         Store.init(ctx);
         File root = new File(ctx.getFilesDir(), "pm");
@@ -108,6 +164,7 @@ public class Backup {
                     File target = null;
                     if (n.equals("data.json")) target = new File(tmp, "photos.json");
                     else if (n.equals("groups.json")) target = new File(tmp, "groups.json");
+                    else if (n.equals("settings.json")) target = new File(tmp, "settings.json");
                     else if (n.startsWith("originals/")) target = new File(tmp, "photos/" + n.substring(10));
                     else if (n.startsWith("projects/")) target = new File(tmp, "anno/" + n.substring(9));
                     else if (n.startsWith("photos/")) target = new File(tmp, "export/" + n.substring(7));
@@ -171,8 +228,12 @@ public class Backup {
         try {
             if (g.exists()) nGroups = new JSONArray(readAllStr(new File(root, "groups.json"))).length();
         } catch (Exception ignored) { }
+
+        // 数据替换成功后，才回写设置（dav_pass 等在 SKIP 里，保持本机原值）
+        File st = new File(tmp, "settings.json");
+        int nSet = st.exists() ? applySettings(ctx, st) : 0;
         deleteTree(tmp);
-        return new int[]{nPhotos, nGroups};
+        return new int[]{nPhotos, nGroups, nSet};
     }
 
     /** 旧备份没有索引：按 originals 目录里的文件重建一条 */

@@ -570,6 +570,11 @@ public class CameraActivity extends Activity {
     }
 
     /** 预览尺寸：取“和照片同一长宽比”的一档 —— 只有这样取景里才是照片的完整画面，上下不丢 */
+    /**
+     * 预览尺寸：优先「比例最接近成片、且不超过 1920」的那个，面积作为次要条件。
+     * 之前比例对不上时会退到「最大面积」，结果挑了 3072×3072 的方形缓冲，
+     * 方形被裁成竖屏取景，等于白白放大一倍——这就是取景比成片“放大”的根因。
+     */
     private Size choosePreview(Size[] ps, Size pic) {
         int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
         int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
@@ -577,27 +582,37 @@ public class CameraActivity extends Activity {
         double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
                 / (double) Math.max(pic.getWidth(), pic.getHeight());
         double target = wantPortrait ? picAspect : 1.0 / picAspect;
+
         Size best = null;
         double bestScore = Double.MAX_VALUE;
+        Size fallback = null;
+        long fallbackArea = -1;
         for (Size s : ps) {
             boolean sPortrait = s.getHeight() >= s.getWidth();
             if (sPortrait != wantPortrait) continue;
-            if (s.getWidth() > 1920 || s.getHeight() > 1920) continue;
-            if (Math.min(s.getWidth(), s.getHeight()) < 720) continue;
+            int mx = Math.max(s.getWidth(), s.getHeight());
+            int mn = Math.min(s.getWidth(), s.getHeight());
+            if (mx > 1920 || mn < 720) continue;
+            long area = (long) s.getWidth() * s.getHeight();
+            if (area > fallbackArea) { fallbackArea = area; fallback = s; }
             double a = (double) s.getWidth() / (double) s.getHeight();
-            if (Math.abs(Math.log(a / target)) > 0.02) continue;   // 比例必须和照片一致
-            double score = -Math.log(Math.max(s.getWidth(), s.getHeight()));
+            // 比例差为主，面积大为辅（都取对数，量纲一致）
+            double score = Math.abs(Math.log(a / target)) * 8.0 - Math.log(mx) * 0.05;
             if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best != null) return best;
-        long bestArea = -1;
+        if (fallback != null) return fallback;
+        // 实在没有可用的小尺寸，再退到不设上限里最接近比例的
+        Size any = ps[0];
+        double anyScore = Double.MAX_VALUE;
         for (Size s : ps) {
             boolean sPortrait = s.getHeight() >= s.getWidth();
             if (sPortrait != wantPortrait) continue;
-            long area = (long) s.getWidth() * s.getHeight();
-            if (area > bestArea) { bestArea = area; best = s; }
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            double score = Math.abs(Math.log(a / target));
+            if (score < anyScore) { anyScore = score; any = s; }
         }
-        return best == null ? ps[0] : best;
+        return any;
     }
 
     private Size choosePic(Size[] sizes) {

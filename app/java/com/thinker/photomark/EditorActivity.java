@@ -326,37 +326,17 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
         final boolean[] pushed = {false};
         if (textMode) {
+            // 文字/文字标注只用文字颜色一行，箭头与边框、底色不再单独提供
             final Anno tgt = sel != null && sel.type == Anno.TEXT ? sel : null;
-            addColorRow(card, "箭头与边框",
-                    tgt != null ? tgt.line() : defLine, c -> {
-                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
-                        defLine = c;
-                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_line", c).apply();
-                        view.textLine = c;
-                        if (tgt != null) { tgt.lineColor = c; view.invalidate(); }
-                        applyTextColor(0, c);
-                        if (tgt == null) PmToast.show(this, "已设为新标注默认色");
-                    });
             addColorRow(card, "文字",
                     tgt != null ? tgt.textCol() : defText, c -> {
-                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        if (!pushed[0]) { view.pushUndo(); pushed[0] = true; }
                         defText = c;
                         getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_text", c).apply();
                         view.textColor = c;
+                        colorDot.setBackground(dot(c));
                         if (tgt != null) { tgt.textColor = c; view.invalidate(); }
                         applyTextColor(1, c);
-                        if (tgt == null) PmToast.show(this, "已设为新标注默认色");
-                    });
-            addColorRow(card, "背景",
-                    tgt != null ? tgt.bg() : defBg, c -> {
-                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
-                        defBg = c;
-                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_bg", c).apply();
-                        view.textBg = c;
-                        colorDot.setBackground(dot(c));
-                        if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
-                        applyTextColor(2, c);
-                        if (tgt == null) PmToast.show(this, "已设为新标注默认色");
                     });
         } else {
             addColorRow(card, "", sel != null && sel.type != Anno.TEXT ? sel.color : color, c -> {
@@ -490,7 +470,18 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         stroke = sel.stroke;
     }
 
+    /** 右下角颜色圆点＝当前选中标注的颜色（没选中就是当前工具的颜色） */
+    private void syncColorDot() {
+        if (colorDot == null || view == null) return;
+        Anno sel = view.selected();
+        int c;
+        if (sel != null) c = sel.type == Anno.TEXT ? sel.textCol() : sel.color;
+        else c = TOOL_TYPES[toolIdx] == Anno.TEXT ? defText : color;
+        colorDot.setBackground(dot(c));
+    }
+
     private void syncButtons() {
+        syncColorDot();
         undoIv.setAlpha(view.canUndo() ? 1f : 0.3f);
         redoIv.setAlpha(view.canRedo() ? 1f : 0.3f);
         if (view.selected() != null && view.annos().contains(view.selected())) {

@@ -38,6 +38,7 @@ public class AnnoView extends View {
     private Anno selected;        // 选中的标注
     private boolean moving;       // 拖动整体
     private int handleIdx = -1;   // 正在拖的控制点
+    private float handleX2, handleY2;   // 拖大小前的终点（归一化），按下时记一份
     private boolean movedFar;     // 本次手势是否超过阈值
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
     private float downX, downY, lastX, lastY;
@@ -173,6 +174,17 @@ public class AnnoView extends View {
 
         dotPaint.setColor(0xFF38C6F4);
         List<PointF> hs = selected.handles(r.width(), r.height());
+        // 非文字：只有一个「大小」点，落在标注外侧，用细连线指出归属
+        if (hs.size() == 1 && selected.type != Anno.TEXT) {
+            PointF p = hs.get(0);
+            float fx = Math.max(b.left, Math.min(b.right, p.x));
+            float fy = Math.max(b.top, Math.min(b.bottom, p.y));
+            Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            lp.setStyle(Paint.Style.STROKE);
+            lp.setStrokeWidth(dpx(1.2f));
+            lp.setColor(0x8C38C6F4);
+            c.drawLine(fx, fy, p.x, p.y, lp);
+        }
         for (PointF p : hs) {
             c.drawCircle(p.x, p.y, dpx(5.5f), dotPaint);
             dotPaint.setColor(0xFF0C0F14);
@@ -239,6 +251,8 @@ public class AnnoView extends View {
                     if (hi >= 0) {
                         pushUndo();
                         handleIdx = hi;
+                        handleX2 = selected.x2;
+                        handleY2 = selected.y2;
                         return true;
                     }
                 }
@@ -293,7 +307,13 @@ public class AnnoView extends View {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
-                    selected.setHandle(handleIdx, x - rr.left, y - rr.top, rr.width(), rr.height());
+                    if (selected.type == Anno.TEXT || selected.type == Anno.PEN) {
+                        selected.setHandle(handleIdx, x - rr.left, y - rr.top, rr.width(), rr.height());
+                    } else {
+                        // 单个大小点：按位移改终点，起点/对角保持不动
+                        selected.setSizeTo(handleX2 + (x - downRawX) / rr.width(),
+                                handleY2 + (y - downRawY) / rr.height());
+                    }
                     invalidate();
                     return true;
                 }

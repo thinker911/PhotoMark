@@ -28,6 +28,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private int color = 0xFF38C6F4;
     private float stroke = 0.006f;
     private int toolIdx = 0;
+    private boolean hadAnnos = false;   // 进来时工程里本来就有标注（老工程别误删）
 
     private static final int[] TOOL_ICONS = {Icons.T_TEXTBOX, Icons.T_ARROW, Icons.T_DIM,
             Icons.T_RECT, Icons.T_CIRCLE, Icons.T_TEXT, Icons.T_PEN, Icons.T_MOSAIC};
@@ -39,7 +40,6 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private static final int[] PALETTE = {0xFFFFFFFF, 0xFF0C0F14, 0xFF38C6F4, 0xFFFF5D5D,
             0xFFFF8A3D, 0xFFFFC93C, 0xFF7CF59B, 0xFF2ED3B7,
             0xFF4C8DFF, 0xFFA78BFA, 0xFFFF7AB6, 0xFF8A97A3};
-    private static final int PALETTE_COLS = 6;
     private int defLine = 0xFF0C0F14, defText = 0xFF0C0F14, defBg = 0xFFFFFFFF;
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -80,6 +80,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         try {
             if (photo.anno().exists()) view.setAnnos(Anno.listFromJson(Store.readAll(photo.anno())));
         } catch (Exception ignored) { }
+        hadAnnos = !view.annos().isEmpty();
         root.addView(view, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
@@ -105,7 +106,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
         bar.setBackgroundColor(0xFF0C0F14);
 
-        bar.addView(iconBtn(Icons.BACK, 0xFFF2F6F9, this::finish));
+        bar.addView(iconBtn(Icons.BACK, 0xFFF2F6F9, this::cancelOrExit));
 
         ImageView u = new ImageView(this);
         u.setImageBitmap(Icons.make(this, Icons.UNDO, 0xFFF2F6F9, dp(24)));
@@ -131,6 +132,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             if (view.selected() != null) {
                 view.deleteSelected();
                 syncButtons();
+            } else if (view.annos().isEmpty() && !hadAnnos) {
+                discard();          // 一条标注都没有 → 这张不保存，整体丢弃
             } else {
                 PmDialog.of(this).danger()
                         .msg("将清空本图所有标注，此操作可用撤销恢复。")
@@ -404,21 +407,21 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             t.setPadding(dp(2), dp(12), 0, dp(8));
             card.addView(t);
         }
-        LinearLayout block = new LinearLayout(this);
-        block.setOrientation(LinearLayout.VERTICAL);
-        card.addView(block);
+        // 只占一行：色块横向排开，一行放不下就左右滑动
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setFillViewport(true);
+        hs.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(row);
+        card.addView(hs);
 
         final java.util.List<View> cells = new java.util.ArrayList<>();
-        LinearLayout row = null;
         for (int i = 0; i < PALETTE.length; i++) {
-            if (i % PALETTE_COLS == 0) {
-                row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                block.addView(row);
-            }
             final int col = PALETTE[i];
             FrameLayout cell = new FrameLayout(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
             cell.setLayoutParams(lp);
             cell.setBackground(col == current ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
                     : round(0x00FFFFFF, dp(10), 0, 0));
@@ -437,9 +440,25 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 }
             });
             cells.add(cell);
-            if (row != null) row.addView(cell, lp);
+            row.addView(cell);
         }
     }
+
+    /** 一条标注都没有：不落盘、不导相册，连原图一起从 App 里删掉 */
+    private void discard() {
+        Store.deletePhoto(photo);
+        PmToast.show(this, "没有标注，已丢弃（未保存）");
+        finish();
+    }
+
+    /** 左上角返回＝取消：没标注就直接丢弃，有标注就保留原图退出 */
+    private void cancelOrExit() {
+        if (view.annos().isEmpty() && !hadAnnos) discard();
+        else finish();
+    }
+
+    @Override
+    public void onBackPressed() { cancelOrExit(); }
 
     private void selectTool(int idx, boolean toast) {
         toolIdx = idx;

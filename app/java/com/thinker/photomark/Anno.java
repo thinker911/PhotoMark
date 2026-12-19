@@ -191,13 +191,42 @@ public class Anno {
             if (box && tipX >= 0) out.add(new PointF(tipX * w, tipY * h));
             return out;
         }
-        out.add(new PointF(x1 * w, y1 * h));
-        out.add(new PointF(x2 * w, y2 * h));
-        if (type == RECT || type == CIRCLE || type == MOSAIC) {
-            out.add(new PointF(x1 * w, y2 * h));
-            out.add(new PointF(x2 * w, y1 * h));
-        }
+        out.add(sizeHandle(w, h));
         return out;
+    }
+
+    /** 唯一的大小控制点：放在标注外侧（远离标注），按住拉动即改大小 */
+    public PointF sizeHandle(float w, float h) {
+        float off = Math.max(26f, Math.min(w, h) * 0.035f);
+        if (type == TEXT) {
+            RectF r = textRect(w, h);
+            return new PointF(r.centerX(), r.top - textSize(w, h) * 1.15f);
+        }
+        float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
+        float hx, hy;
+        if (type == ARROW || type == DIM) {
+            float dx = bx - ax, dy = by - ay;
+            float len = (float) Math.hypot(dx, dy);
+            if (len < 1f) { hx = bx + off; hy = by + off; }
+            else { hx = bx + dx / len * off; hy = by + dy / len * off; }
+        } else {
+            float cx = (ax + bx) / 2f, cy = (ay + by) / 2f;
+            float dx = bx - cx, dy = by - cy;
+            float len = (float) Math.hypot(dx, dy);
+            if (len < 1f) { hx = bx + off; hy = by + off; }
+            else { hx = bx + dx / len * off; hy = by + dy / len * off; }
+        }
+        float m = Math.min(w, h) * 0.02f + 6f;
+        hx = Math.max(m, Math.min(w - m, hx));
+        hy = Math.max(m, Math.min(h - m, hy));
+        return new PointF(hx, hy);
+    }
+
+    /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动 */
+    public void setSizeTo(float nx, float ny) {
+        if (type == TEXT || type == PEN) return;
+        x2 = Math.max(0f, Math.min(1f, nx));
+        y2 = Math.max(0f, Math.min(1f, ny));
     }
 
     public void setHandle(int idx, float px, float py, float w, float h) {

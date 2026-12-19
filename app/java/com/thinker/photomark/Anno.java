@@ -152,6 +152,11 @@ public class Anno {
         return new RectF(r.left * w, r.top * h, r.right * w, r.bottom * h);
     }
 
+    /** 只判文字框本体（不含连线/箭头尖端），点框内才进改文字 */
+    public boolean textBodyContains(float px, float py, float w, float h) {
+        return type == TEXT && textRect(w, h).contains(px, py);
+    }
+
     public boolean contains(float px, float py, float w, float h) {
         RectF r = bounds(w, h);
         if (type == TEXT) {

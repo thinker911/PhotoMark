@@ -40,6 +40,7 @@ public class AnnoView extends View {
     private int handleIdx = -1;   // 正在拖的控制点
     private float handleX2, handleY2;   // 拖大小前的终点（归一化），按下时记一份
     private boolean movedFar;     // 本次手势是否超过阈值
+    private boolean hitTextBody;  // 按下位置是否落在文字框本体上（连线/箭头不算）
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
     private float downX, downY, lastX, lastY;
     private float downRawX, downRawY;
@@ -277,6 +278,7 @@ public class AnnoView extends View {
                     }
                 }
                 if (hit != null) {
+                    hitTextBody = hit.textBodyContains(x - r.left, y - r.top, r.width(), r.height());
                     selected = hit;
                     if (listener != null) listener.onSelectionChanged(true);
                     pushUndo();
@@ -361,7 +363,8 @@ public class AnnoView extends View {
                     if (!movedFar) {
                         // 未移动 → 视为点击：文字标注进入改文字
                         if (!undo.isEmpty()) undo.remove(undo.size() - 1);  // 此次没改动，撤销栈不要留空壳
-                        if (selected.type == Anno.TEXT && listener != null) {
+                        // 只有点在文字框本体上才进改文字；点连线/箭头只是选中
+                        if (selected.type == Anno.TEXT && hitTextBody && listener != null) {
                             listener.onRequestText(selected, true);
                         }
                     }

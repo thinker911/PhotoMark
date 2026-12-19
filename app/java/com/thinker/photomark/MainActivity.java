@@ -69,12 +69,15 @@ public class MainActivity extends Activity {
     private boolean autoScrollRunning;
 
     private final android.util.LruCache<String, Bitmap> thumbs =
-            new android.util.LruCache<String, Bitmap>(40 * 1024 * 1024) {
+            new android.util.LruCache<String, Bitmap>(64 * 1024 * 1024) {
                 protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
             };
     private final java.util.concurrent.ExecutorService thumbPool =
             java.util.concurrent.Executors.newFixedThreadPool(4);
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** 同一张图可能同时被多个格子请求，解码完成后一次性回填所有在等的格子 */
+    private final java.util.Map<String, java.util.List<java.lang.ref.WeakReference<ImageView>>> thumbWait =
+            new java.util.HashMap<>();
     private final java.util.Set<String> thumbLoading =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
@@ -1205,7 +1208,7 @@ public class MainActivity extends Activity {
 
     /** 首屏前几张先解码，避免第一格要等最后一个任务排完才出来 */
     private void warmFirstThumbs() {
-        int n = Math.min(6, current.size());
+        int n = Math.min(60, current.size());
         for (int i = 0; i < n; i++) {
             final Store.Photo p = current.get(i);
             if (thumbs.get(p.id) != null || thumbLoading.contains(p.id)) continue;
@@ -1230,6 +1233,18 @@ public class MainActivity extends Activity {
     }
 
     private void loadThumb(final ImageView iv, final Store.Photo p) {
+        Bitmap hit = thumbs.get(p.id);
+        if (hit != null) {
+            fitMode(iv, hit);
+            iv.setImageBitmap(hit);
+            return;
+        }
+        // 先登记这个格子，解码完成后统一回填（不然只有第一个格子会显示）
+        synchronized (thumbWait) {
+            java.util.List<java.lang.ref.WeakReference<ImageView>> l = thumbWait.get(p.id);
+            if (l == null) { l = new java.util.ArrayList<>(); thumbWait.put(p.id, l); }
+            l.add(new java.lang.ref.WeakReference<>(iv));
+        }
         if (thumbLoading.contains(p.id)) return;
         thumbLoading.add(p.id);
         thumbPool.execute(() -> {
@@ -1240,9 +1255,17 @@ public class MainActivity extends Activity {
             }
             final Bitmap fb = b;
             thumbLoading.remove(p.id);
-            if (fb == null) return;
+            java.util.List<java.lang.ref.WeakReference<ImageView>> waiters;
+            synchronized (thumbWait) { waiters = thumbWait.remove(p.id); }
+            if (fb == null || waiters == null) return;
             ui.post(() -> {
-                if (p.id.equals(iv.getTag())) { fitMode(iv, fb); iv.setImageBitmap(fb); }
+                for (java.lang.ref.WeakReference<ImageView> w : waiters) {
+                    ImageView v = w.get();
+                    if (v != null && p.id.equals(v.getTag())) {
+                        fitMode(v, fb);
+                        v.setImageBitmap(fb);
+                    }
+                }
             });
         });
     }
@@ -1580,7 +1603,7 @@ public class MainActivity extends Activity {
 
             ImageView iv = new ImageView(MainActivity.this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setBackground(round(Theme.BG, dp(14), 0, 0));
+            iv.setBackground(round(Theme.CARD2, dp(14), 0, 0));
             iv.setClipToOutline(true);
             iv.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
             final Store.Photo p = current.get(i);

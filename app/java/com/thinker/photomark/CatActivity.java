@@ -22,6 +22,7 @@ public class CatActivity extends Activity {
     private LinearLayout list;
     private ScrollView sc;
     private boolean multi;
+    private ImageView addIcon;      // 非多选＝＋新建；多选＝全选
     private final java.util.Set<String> checked = new java.util.HashSet<>();
     private ImageView topDelete;
     private ImageView multiIcon;
@@ -51,6 +52,26 @@ public class CatActivity extends Activity {
         if (topDelete == null) return;
         topDelete.setImageBitmap(Icons.make(this, Icons.TRASH,
                 checked.isEmpty() ? 0x8CFF5D5D : Theme.DANGER, dp(21)));
+    }
+
+    /** 顶栏最右前那个图标：多选时是全选，否则是新建 */
+    private void syncAddIcon() {
+        if (addIcon == null) return;
+        if (multi) {
+            boolean all = !order.isEmpty() && checked.size() >= order.size();
+            addIcon.setImageBitmap(Icons.make(this, Icons.CHECK_ALL,
+                    all ? Theme.ACCENT : Theme.TEXT, dp(21)));
+        } else {
+            addIcon.setImageBitmap(Icons.make(this, Icons.PLUS, Theme.TEXT, dp(21)));
+        }
+    }
+
+    /** 全选 / 取消全选 */
+    private void toggleAll() {
+        if (order.isEmpty()) return;
+        if (checked.size() >= order.size()) checked.clear();
+        else for (Store.Group g : order) checked.add(g.id);
+        render();
     }
 
     /** 多选图标：常态空心圆，进入多选后描边变天青 */
@@ -95,7 +116,13 @@ public class CatActivity extends Activity {
         title.setPadding(dp(10), 0, 0, 0);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-        top.addView(topIcon(Icons.PLUS, this::promptNew));
+        addIcon = topIcon(Icons.PLUS, this::promptNew);
+        // 多选态下这个位置变成「全选」，点了全选/取消全选
+        addIcon.setOnClickListener(v -> {
+            if (multi) toggleAll();
+            else promptNew();
+        });
+        top.addView(addIcon);
         multiIcon = topIcon(Icons.CIRCLE, () -> {
             multi = !multi;
             if (!multi) checked.clear();
@@ -128,6 +155,7 @@ public class CatActivity extends Activity {
         order.addAll(Store.groups());
         syncTopDelete();
         syncMultiIcon();
+        syncAddIcon();
 
         if (order.isEmpty()) {
             TextView empty = new TextView(this);
@@ -187,7 +215,15 @@ public class CatActivity extends Activity {
             name.setTextColor(Theme.TEXT);
             name.setTextSize(14);
             name.setSingleLine();
-            name.setOnClickListener(v -> PmToast.show(this, order.get(r.slot).name));
+            name.setOnClickListener(v -> {
+                if (multi) {
+                    String id = order.get(r.slot).id;
+                    if (checked.contains(id)) checked.remove(id); else checked.add(id);
+                    render();
+                } else {
+                    PmToast.show(this, order.get(r.slot).name);
+                }
+            });
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             // 铅笔图标本身左右各 10dp 内边距，这里再补 2dp，让"文字→铅笔"的间距

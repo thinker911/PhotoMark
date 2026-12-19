@@ -476,6 +476,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         else if (base == 3) deg = 90;
         else if (base == 2) deg = 180;
         else deg = 0;
+        // 实测校正：这两个横屏朝向下画面还差 90°，直接补进去，不用再手动点「旋转」
+        if (base == 1 || base == 3) deg = (deg + 90) % 360;
         deg = (deg + manualRot) % 360;
         previewDeg = deg;
         try {

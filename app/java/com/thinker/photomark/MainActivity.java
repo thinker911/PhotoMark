@@ -1151,7 +1151,7 @@ public class MainActivity extends Activity {
         return "";
     }
 
-    private String chipSig = "";
+    private String chipSig = null;   // null 表示还没建过，首次必须建
 
     private void rebuildChips() {
         if (chipRow == null) return;
@@ -1160,7 +1160,9 @@ public class MainActivity extends Activity {
         for (Store.Group g : gs) sb.append(g.id).append('|');
         String sig = sb.toString();
 
-        if (!sig.equals(chipSig)) {
+        // 首次（chipSig 为 null）、分组列表变化、或视图被清空过，都要重建；
+        // 之前初值是空串，分组为空时签名也是空串，导致「全部 / 未分组」一个都没建出来
+        if (chipSig == null || !sig.equals(chipSig) || chipRow.getChildCount() == 0) {
             chipSig = sig;
             chipRow.removeAllViews();
             chipRow.addView(chipView("", "全部"));

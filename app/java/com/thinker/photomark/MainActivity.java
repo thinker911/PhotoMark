@@ -95,6 +95,12 @@ public class MainActivity extends Activity {
         // 从设置页换了主题回来：整页重建一次，否则首页还是旧配色
         Theme.apply(this);
         if (uiDark != Theme.dark) { recreate(); return; }
+        int c = getSharedPreferences("pm", MODE_PRIVATE).getInt("grid_cols", 4);
+        if (c >= 2 && c <= 5 && c != cols && grid != null) {
+            cols = c;
+            grid.setNumColumns(cols);
+            if (adapter != null) adapter.notifyDataSetChanged();
+        }
         reload();
         verifyFilesOnce();
         flushPendingDelete();
@@ -112,6 +118,11 @@ public class MainActivity extends Activity {
     }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    /** 首页一行几张（2~5，设置页可改，默认 4） */
+    private int cols = 4;
+    /** 格子圆角跟着列数走：2/3/4/5 列 = 18/14/12/10dp */
+    private int cellRadius() { return cols == 2 ? 18 : cols == 3 ? 14 : cols == 4 ? 12 : 10; }
 
     private GradientDrawable round(int color, float radius, int strokeW, int strokeColor) {
         GradientDrawable g = new GradientDrawable();
@@ -219,7 +230,9 @@ public class MainActivity extends Activity {
         root.addView(selectBar);
 
         grid = new GridView(this);
-        grid.setNumColumns(4);
+        cols = getSharedPreferences("pm", MODE_PRIVATE).getInt("grid_cols", 4);
+        if (cols < 2 || cols > 5) cols = 4;
+        grid.setNumColumns(cols);
         grid.setHorizontalSpacing(dp(7));
         grid.setVerticalSpacing(dp(7));
         grid.setPadding(pad, 0, pad, dp(20));
@@ -1433,7 +1446,7 @@ public class MainActivity extends Activity {
         box.setTag("selmark");
         // 只留一圈细描边，不给照片压色
         View ov = new View(this);
-        ov.setBackground(round(0x00000000, dp(12), Math.max(2, dp(1.5f)), Theme.ACCENT));
+        ov.setBackground(round(0x00000000, dp(cellRadius()), Math.max(2, dp(1.5f)), Theme.ACCENT));
         box.addView(ov, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 与分类管理多选同款：实心圆 + 矢量勾
@@ -1442,11 +1455,12 @@ public class MainActivity extends Activity {
         cir.setColor(Theme.ACCENT);
         ImageView ck = new ImageView(this);
         ck.setBackground(cir);
-        ck.setImageBitmap(Icons.make(this, Icons.CHECK, Theme.ACCENT_INK, dp(12)));
+        int cirDp = cellRadius() + 8;          // 圆圈随格子缩放：18/22/20/18 → 取 26/22/20/18
+        ck.setImageBitmap(Icons.make(this, Icons.CHECK, Theme.ACCENT_INK, dp(cirDp - 8)));
         ck.setPadding(dp(4), dp(4), dp(4), dp(4));
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(20), dp(20));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(cirDp), dp(cirDp));
         clp.gravity = Gravity.TOP | Gravity.RIGHT;
-        clp.setMargins(0, dp(5), dp(5), 0);
+        clp.setMargins(0, dp(cellRadius() / 2f), dp(cellRadius() / 2f), 0);
         box.addView(ck, clp);
         f.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1649,13 +1663,13 @@ public class MainActivity extends Activity {
 
         public View getView(int i, View cv, ViewGroup parent) {
             FrameLayout f = new FrameLayout(MainActivity.this);
-            int side = (getResources().getDisplayMetrics().widthPixels - dp(16) * 2 - dp(7) * 3) / 4;
+            int side = (getResources().getDisplayMetrics().widthPixels - dp(16) * 2 - dp(7) * (cols - 1)) / cols;
             int hSide = Math.round(side * 1.851f);           // 跟拍摄竖屏比例 1:1.851 一致，不裁切
             f.setLayoutParams(new GridView.LayoutParams(side, hSide));
 
             ImageView iv = new ImageView(MainActivity.this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setBackground(round(Theme.CARD2, dp(12), 0, 0));
+            iv.setBackground(round(Theme.CARD2, dp(cellRadius()), 0, 0));
             iv.setClipToOutline(true);
             iv.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
             final Store.Photo p = current.get(i);

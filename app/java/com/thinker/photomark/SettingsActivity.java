@@ -110,6 +110,36 @@ public class SettingsActivity extends Activity {
         ct.addView(themeRow);
         box.addView(ct);
 
+        // ── 首页列数（跟主题同款一行：左边标题，右边 2/3/4/5 胶囊）
+        LinearLayout cg = PmUi.card(this);
+        LinearLayout colsRow = PmUi.row(this, "首页列数", "", false);
+        LinearLayout colSeg = new LinearLayout(this);
+        colSeg.setOrientation(LinearLayout.HORIZONTAL);
+        colSeg.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView[] colCells = new TextView[4];
+        int curCols = sp.getInt("grid_cols", 4);
+        if (curCols < 2 || curCols > 5) curCols = 4;
+        for (int i = 0; i < 4; i++) {
+            final int n = i + 2;
+            TextView t2 = new TextView(this);
+            t2.setText(String.valueOf(n));
+            t2.setGravity(Gravity.CENTER);
+            t2.setTextSize(13);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(28));
+            if (i > 0) lp.leftMargin = dp(6);
+            t2.setLayoutParams(lp);
+            t2.setOnClickListener(v -> {
+                sp.edit().putInt("grid_cols", n).apply();
+                applyColsUi(colCells, n);
+            });
+            colCells[i] = t2;
+            colSeg.addView(t2);
+        }
+        colsRow.addView(colSeg);
+        cg.addView(colsRow);
+        box.addView(cg);
+        applyColsUi(colCells, curCols);
+
         // ── 调用系统相机（只保留开关行，不要标题）
         LinearLayout c0 = PmUi.card(this);
         LinearLayout camRow = PmUi.row(this, "调用系统相机", "", false);
@@ -269,6 +299,18 @@ public class SettingsActivity extends Activity {
         applyTierUi();
         applyDavStatus();
         loadBackups();
+    }
+
+    /** 列数胶囊：选中的用主题色实心，未选描边灰底 */
+    private void applyColsUi(TextView[] cells, int cur) {
+        for (int i = 0; i < cells.length; i++) {
+            boolean on = (i + 2) == cur;
+            cells[i].setBackground(on ? PmUi.round(Theme.ACCENT, dp(14), 0, 0)
+                    : PmUi.round(Theme.CARD2, dp(14), 0, 0));
+            cells[i].setTextColor(on ? Theme.BG : Theme.TEXT2);
+            cells[i].setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD
+                    : android.graphics.Typeface.DEFAULT);
+        }
     }
 
     private TextView segCell(String label, final int idx) {

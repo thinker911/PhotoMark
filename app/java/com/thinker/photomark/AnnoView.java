@@ -167,7 +167,12 @@ public class AnnoView extends View {
         // 标注坐标是相对图片的，横图留边时必须先平移到图片左上角
         c.save();
         c.translate(r.left, r.top);
-        for (Anno a : annos) a.draw(c, r.width(), r.height(), bmp);
+        for (Anno a : annos) {
+            // 尺寸线空的数值框在画布上显示「请输入」，方便知道能点
+            a.placeholder = a.type == Anno.DIM && a.labelText().isEmpty();
+            a.draw(c, r.width(), r.height(), bmp);
+            a.placeholder = false;
+        }
         if (active != null && !annos.contains(active) && activeVisible)
             active.draw(c, r.width(), r.height(), bmp);
         c.restore();
@@ -502,7 +507,10 @@ public class AnnoView extends View {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.drawBitmap(bmp, null, new RectF(0, 0, w, h), bg);
-        for (Anno a : annos) a.draw(c, w, h, bmp);
+        for (Anno a : annos) {
+            a.placeholder = false;                  // 导出的片子里不画「请输入」
+            a.draw(c, w, h, bmp);
+        }
         return out;
     }
 }

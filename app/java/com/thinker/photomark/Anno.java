@@ -412,6 +412,9 @@ public class Anno {
         head(c, p, fx, fy, tx, ty);
     }
 
+    /** 只用于编辑时预览：空数值框里显示「请输入」，导出不画 */
+    public boolean placeholder = false;
+
     /** 尺寸线数值文案（默认空：不显示任何数字） */
     public String labelText() {
         return value == null ? "" : value.trim();
@@ -426,7 +429,12 @@ public class Anno {
         float tw = t.measureText(txt);
         float padX = size * 0.62f, padY = size * 0.44f;
         // 没数字时留一个小空框，点了能输
-        float cw = (txt.isEmpty() ? size * 2.2f : tw + padX * 2);
+        float cw;
+        if (txt.isEmpty()) {
+            cw = t.measureText("请输入") + padX * 2;
+        } else {
+            cw = tw + padX * 2;
+        }
         float ch = size + padY * 2;
         float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
         float mx = (ax + bx) / 2, my = (ay + by) / 2;
@@ -445,10 +453,16 @@ public class Anno {
         t.setColor(color);                       // 底色＝线的颜色
         c.drawRoundRect(lr, lr.height() * 0.38f, lr.height() * 0.38f, t);
         String txt = labelText();
-        if (txt.isEmpty()) return;
+        boolean hint = false;
+        if (txt.isEmpty()) {
+            if (!placeholder) return;
+            txt = "请输入";
+            hint = true;
+        }
         t.setTextSize(Math.min(w, h) * 0.045f);
         t.setTextAlign(Paint.Align.LEFT);
         t.setColor(contrastOn(color));           // 文字自动反差
+        if (hint) t.setAlpha(0xD0);
         // 用真实墨迹框居中（ascent/descent 是中文字体的 em 框，数字会偏上）
         android.graphics.Rect tb = new android.graphics.Rect();
         t.getTextBounds(txt, 0, txt.length(), tb);

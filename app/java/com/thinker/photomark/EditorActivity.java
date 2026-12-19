@@ -388,8 +388,17 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                         if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
                     });
         } else if (textMode) {
-            // 文字/文字标注只用文字颜色一行，箭头与边框、底色不再单独提供
+            // 文字标注：箭头与边框 / 文字 / 背景 三行（每行都是单行可滑动色板）
             final Anno tgt = sel != null && sel.type == Anno.TEXT ? sel : null;
+            addColorRow(card, "箭头与边框",
+                    tgt != null && tgt.lineColor != 0 ? tgt.lineColor : defLine, c -> {
+                        if (!pushed[0]) { view.pushUndo(); pushed[0] = true; }
+                        defLine = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_line", c).apply();
+                        view.textLine = c;
+                        if (tgt != null) { tgt.lineColor = c; view.invalidate(); }
+                        applyTextColor(0, c);
+                    });
             addColorRow(card, "文字",
                     tgt != null ? tgt.textCol() : defText, c -> {
                         if (!pushed[0]) { view.pushUndo(); pushed[0] = true; }
@@ -400,6 +409,15 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                         colorDot.setBackground(dot(c));
                         if (tgt != null) { tgt.textColor = c; view.invalidate(); }
                         applyTextColor(1, c);
+                    });
+            addColorRow(card, "背景",
+                    tgt != null ? tgt.bg() : defBg, c -> {
+                        if (!pushed[0]) { view.pushUndo(); pushed[0] = true; }
+                        defBg = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_bg", c).apply();
+                        view.textBg = c;
+                        if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
+                        applyTextColor(2, c);
                     });
         } else {
             final int tType = sel != null && sel.type != Anno.TEXT ? sel.type : TOOL_TYPES[toolIdx];
@@ -625,7 +643,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     public void onRequestValue(final Anno target) {
         final PmDialog[] holder = new PmDialog[1];
         holder[0] = PmDialog.of(this)
-                .input(target.value == null ? "0" : target.value, "输入尺寸数值，如 120")
+                .input(target.value == null ? "0" : target.value, "请输入数值，如 120")
                 .ok("确定", () -> {
                     String v = holder[0].editView == null ? "" : holder[0].editView.getText().toString().trim();
                     view.pushUndo();

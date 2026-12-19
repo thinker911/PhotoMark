@@ -97,6 +97,21 @@ public class SettingsActivity extends Activity {
         box.setPadding(dp(16), dp(6), dp(16), dp(24));
 
         // ── 拍摄
+        // ── 调用系统相机（只保留开关行，不要标题）
+        LinearLayout c0 = PmUi.card(this);
+        LinearLayout camRow = PmUi.row(this, "调用系统相机", "", false);
+        camRow.addView(PmUi.toggle(this, sp.getBoolean("sys_cam", true),
+                on -> sp.edit().putBoolean("sys_cam", on).apply()));
+        c0.addView(camRow);
+
+        TextView camHint = new TextView(this);
+        camHint.setText("开：用系统相机拍，画质最好；关：用 App 内置相机（系统相机打不开时备用）");
+        camHint.setTextSize(12);
+        camHint.setTextColor(0xFF5C6B78);
+        camHint.setPadding(dp(2), dp(10), 0, dp(2));
+        c0.addView(camHint);
+        box.addView(c0);
+
         // ── 保存（是否另存到手机相册）
         LinearLayout cs = PmUi.card(this);
         LinearLayout galRow = PmUi.row(this, "保存到手机相册", "", false);

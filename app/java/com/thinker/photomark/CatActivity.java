@@ -392,12 +392,12 @@ public class CatActivity extends Activity {
         int c0 = 0;
         for (Store.Photo p : Store.photos()) if (p.groupId.equals(g.id)) c0++;
         final int cnt = c0;
-        PmDialog.of(this).danger()
+        PmDialog.of(this).danger().centerText()
                 .msg("共 " + cnt + " 张照片")
                 .actions(new String[]{"仅删除分组（照片移到未分组）", "同时删除这些照片", "~取消"}, 0, idx -> {
                     if (idx == 0) { Store.deleteGroup(g.id, false); render(); }
                     else if (idx == 1) {
-                        PmDialog.of(this).danger()
+                        PmDialog.of(this).danger().centerText()
                                 .msg("将删除 " + cnt + " 张照片，无法恢复。")
                                 .ok("确定", () -> { Store.deleteGroup(g.id, true); render(); })
                                 .cancel("取消", null).show();
@@ -408,7 +408,7 @@ public class CatActivity extends Activity {
     private void batchDelete() {
         if (checked.isEmpty()) return;
         final int n = checked.size();
-        PmDialog.of(this).danger()
+        PmDialog.of(this).danger().centerText()
                 .msg("已选 " + n + " 个分组")
                 .actions(new String[]{"仅删除分组", "连照片一起删", "~取消"}, 0, idx -> {
                     if (idx == 0) {

@@ -21,6 +21,7 @@ public class PmDialog {
 
     private final Activity act;
     private String title, message;
+    private boolean centerText = true;   // 标题/正文/操作行默认居中；输入框与勾选列表保持左对齐
     private String inputText, inputHint;
     private boolean danger;
     private String[] actions;     // 竖排操作
@@ -42,6 +43,9 @@ public class PmDialog {
     }
 
     public PmDialog msg(String m) { message = m; return this; }
+
+    /** 正文与选项行文字水平居中 */
+    public PmDialog centerText() { centerText = true; return this; }
     public PmDialog danger() { danger = true; return this; }
     public PmDialog ok(String t, Runnable r) { okText = t; onOk = r; return this; }
     public PmDialog cancel(String t, Runnable r) { cancelText = t; onCancel = r; return this; }
@@ -120,6 +124,7 @@ public class PmDialog {
             t.setTextSize(16);
             t.setTextColor(danger ? Theme.DANGER : Theme.TEXT);
             t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (centerText) t.setGravity(Gravity.CENTER);
             card.addView(t);
         }
         if (message != null) {
@@ -129,6 +134,7 @@ public class PmDialog {
             m.setTextColor(Theme.TEXT2);
             m.setLineSpacing(dp(4), 1f);
             m.setPadding(0, dp(8), 0, 0);
+            if (centerText) m.setGravity(Gravity.CENTER);
             card.addView(m);
         }
         if (inputText != null || inputHint != null) {
@@ -159,6 +165,7 @@ public class PmDialog {
                 boolean hot = i == actionDefault;
                 r.setTextColor(muted ? Theme.TEXT2 : (hot ? Theme.ACCENT : Theme.TEXT));
                 r.setPadding(0, dp(14), 0, dp(14));
+                if (centerText) r.setGravity(Gravity.CENTER);
                 if (i > 0) {
                     View line = new View(act);
                     line.setBackgroundColor(Theme.STROKE_SOFT);

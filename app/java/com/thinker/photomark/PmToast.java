@@ -28,7 +28,7 @@ public class PmToast {
             return;
         }
         // 相机页会把提示条旋转成竖排；离开相机页后必须复位，否则别的页面也竖着弹
-        if (!(c instanceof CameraActivity)) rotation = 0;
+        rotation = (int) rotFor(c);
         if (!(c instanceof Activity)) { system(c, title + "\n" + body, Math.max(ms, 3000)); return; }
         Activity a = (Activity) c;
         ViewGroup root = a.findViewById(android.R.id.content);
@@ -77,6 +77,7 @@ public class PmToast {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.CENTER;
+        box.setRotation(rotFor(c));
         root.addView(box, lp);
 
         box.setAlpha(0f);
@@ -101,6 +102,11 @@ public class PmToast {
 
     public static void show(Context c, String msg) {
         show(c, msg, 1400);
+    }
+
+    /** 只有相机页（横屏取景）才旋转提示条；其它页面一律水平 */
+    private static float rotFor(Context c) {
+        return c instanceof CameraActivity ? rotation : 0f;
     }
 
     public static void show(Context c, String msg, int len) {
@@ -143,7 +149,7 @@ public class PmToast {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = (int) (110 * d);
-        box.setRotation(rotation);
+        box.setRotation(rotFor(c));
         root.addView(box, lp);
 
         box.setAlpha(0f);

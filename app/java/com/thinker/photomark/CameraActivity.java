@@ -482,6 +482,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int manual = (manualRot / 90) % 4;
         // 加速度计的 r 与画面需反向补偿：r=1 要转 -90°(270)，r=3 要转 +90°
         int deg = (((4 - base) % 4) * 90 + manualRot) % 360;
+        // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
+        if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
         uiDeg = deg;
         try {

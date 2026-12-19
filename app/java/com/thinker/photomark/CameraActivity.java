@@ -101,6 +101,13 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Theme.apply(this);
+        // 相机页永远是深色取景界面，状态栏也保持黑
+        try {
+            getWindow().setStatusBarColor(0xFF000000);
+            android.view.View dv = getWindow().getDecorView();
+            dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        } catch (Exception ignored) { }
         lifecycleRegistry.setCurrentState(Lifecycle.State.CREATED);
         try {
             buildUi();

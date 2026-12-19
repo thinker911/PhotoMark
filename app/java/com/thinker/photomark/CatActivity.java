@@ -50,19 +50,19 @@ public class CatActivity extends Activity {
     private void syncTopDelete() {
         if (topDelete == null) return;
         topDelete.setImageBitmap(Icons.make(this, Icons.TRASH,
-                checked.isEmpty() ? 0x8CFF5D5D : 0xFFFF5D5D, dp(21)));
+                checked.isEmpty() ? 0x8CFF5D5D : Theme.DANGER, dp(21)));
     }
 
     /** 多选图标：常态空心圆，进入多选后描边变天青 */
     private void syncMultiIcon() {
         if (multiIcon == null) return;
         multiIcon.setImageBitmap(Icons.make(this, Icons.CIRCLE,
-                multi ? 0xFF38C6F4 : 0xFFF2F6F9, dp(21)));
+                multi ? Theme.ACCENT : Theme.TEXT, dp(21)));
     }
 
     private ImageView topIcon(int icon, Runnable r) {
         ImageView iv = new ImageView(this);
-        iv.setImageBitmap(Icons.make(this, icon, 0xFFF2F6F9, dp(21)));
+        iv.setImageBitmap(Icons.make(this, icon, Theme.TEXT, dp(21)));
         iv.setPadding(dp(9), dp(9), dp(9), dp(9));
         iv.setOnClickListener(v -> r.run());
         return iv;
@@ -71,10 +71,11 @@ public class CatActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Theme.apply(this);
         Store.init(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0C0F14);
+        root.setBackgroundColor(Theme.BG);
         root.setFitsSystemWindows(true);
 
         LinearLayout top = new LinearLayout(this);
@@ -82,14 +83,14 @@ public class CatActivity extends Activity {
         top.setPadding(dp(12), dp(12), dp(10), dp(6));
 
         ImageView back = new ImageView(this);
-        back.setImageBitmap(Icons.make(this, Icons.BACK, 0xFFF2F6F9, dp(22)));
+        back.setImageBitmap(Icons.make(this, Icons.BACK, Theme.TEXT, dp(22)));
         back.setPadding(dp(6), dp(6), dp(6), dp(6));
         back.setOnClickListener(v -> finish());
         top.addView(back);
 
         TextView title = new TextView(this);
         title.setText("分类管理");
-        title.setTextColor(0xFFF2F6F9);
+        title.setTextColor(Theme.TEXT);
         title.setTextSize(16);
         title.setPadding(dp(10), 0, 0, 0);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -131,7 +132,7 @@ public class CatActivity extends Activity {
         if (order.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("还没有分组，点右上角 ＋ 新建");
-            empty.setTextColor(0xFF8A97A3);
+            empty.setTextColor(Theme.TEXT2);
             empty.setTextSize(13);
             empty.setPadding(0, dp(24), 0, 0);
             list.addView(empty);
@@ -145,7 +146,7 @@ public class CatActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(12), dp(12), dp(8), dp(12));
-            row.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
+            row.setBackground(round(Theme.CARD, dp(14), dp(1), Theme.STROKE));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rlp.bottomMargin = dp(8);
@@ -168,7 +169,7 @@ public class CatActivity extends Activity {
             }
 
             ImageView handle = new ImageView(this);
-            handle.setImageBitmap(Icons.make(this, Icons.DRAG, 0xFF5C6B78, dp(18)));
+            handle.setImageBitmap(Icons.make(this, Icons.DRAG, Theme.HINT, dp(18)));
             handle.setPadding(dp(8), dp(6), dp(16), dp(6));
             row.addView(handle);
             r.handle = handle;
@@ -183,7 +184,7 @@ public class CatActivity extends Activity {
             attachDrag(r);
 
             TextView name = new TextView(this);
-            name.setTextColor(0xFFF2F6F9);
+            name.setTextColor(Theme.TEXT);
             name.setTextSize(14);
             name.setSingleLine();
             name.setOnClickListener(v -> PmToast.show(this, order.get(r.slot).name));
@@ -191,13 +192,13 @@ public class CatActivity extends Activity {
             r.name = name;
 
             ImageView pencil = new ImageView(this);
-            pencil.setImageBitmap(Icons.make(this, Icons.PENCIL, 0xFF8A97A3, dp(18)));
+            pencil.setImageBitmap(Icons.make(this, Icons.PENCIL, Theme.TEXT2, dp(18)));
             pencil.setPadding(dp(10), 0, dp(10), 0);
             pencil.setOnClickListener(v -> promptRename(order.get(r.slot)));
             row.addView(pencil);
 
             ImageView del = new ImageView(this);
-            del.setImageBitmap(Icons.make(this, Icons.TRASH, 0xFFFF5D5D, dp(18)));
+            del.setImageBitmap(Icons.make(this, Icons.TRASH, Theme.DANGER, dp(18)));
             del.setPadding(dp(6), 0, dp(4), 0);
             del.setOnClickListener(v -> confirmDelete(order.get(r.slot)));
             row.addView(del);
@@ -217,10 +218,10 @@ public class CatActivity extends Activity {
                 boolean on = checked.contains(order.get(r.slot).id);
                 GradientDrawable cir = new GradientDrawable();
                 cir.setShape(GradientDrawable.OVAL);
-                cir.setColor(on ? 0xFF38C6F4 : 0x00000000);
-                cir.setStroke(dp(1.5f), on ? 0xFF38C6F4 : 0xFF54626F);
+                cir.setColor(on ? Theme.ACCENT : 0x00000000);
+                cir.setStroke(dp(1.5f), on ? Theme.ACCENT : Theme.HINT);
                 r.cb.setBackground(cir);
-                r.cb.setImageBitmap(on ? Icons.make(this, Icons.CHECK, 0xFF04202B, dp(13)) : null);
+                r.cb.setImageBitmap(on ? Icons.make(this, Icons.CHECK, Theme.ACCENT_INK, dp(13)) : null);
             }
         }
     }

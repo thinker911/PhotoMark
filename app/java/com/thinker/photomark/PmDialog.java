@@ -111,14 +111,14 @@ public class PmDialog {
     private LinearLayout build(final Dialog dlg) {
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+        card.setBackground(round(Theme.CARD, dp(18), dp(1), Theme.STROKE));
         card.setPadding(dp(22), dp(20), dp(22), dp(14));
 
         if (title != null) {
             TextView t = new TextView(act);
             t.setText(title);
             t.setTextSize(16);
-            t.setTextColor(danger ? 0xFFFF5D5D : 0xFFF2F6F9);
+            t.setTextColor(danger ? Theme.DANGER : Theme.TEXT);
             t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             card.addView(t);
         }
@@ -126,7 +126,7 @@ public class PmDialog {
             TextView m = new TextView(act);
             m.setText(message);
             m.setTextSize(13);
-            m.setTextColor(0xFF8A97A3);
+            m.setTextColor(Theme.TEXT2);
             m.setLineSpacing(dp(4), 1f);
             m.setPadding(0, dp(8), 0, 0);
             card.addView(m);
@@ -135,11 +135,11 @@ public class PmDialog {
             EditText et = new EditText(act);
             et.setText(inputText == null ? "" : inputText);
             et.setHint(inputHint == null ? "" : inputHint);
-            et.setHintTextColor(0xFF5C6B78);
-            et.setTextColor(0xFFF2F6F9);
+            et.setHintTextColor(Theme.HINT);
+            et.setTextColor(Theme.TEXT);
             et.setTextSize(15);
             et.setSingleLine(false);
-            et.setBackground(round(0xFF0C0F14, dp(12), dp(1), 0x1AFFFFFF));
+            et.setBackground(round(Theme.BG, dp(12), dp(1), Theme.STROKE));
             et.setPadding(dp(12), dp(11), dp(12), dp(11));
             et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -157,11 +157,11 @@ public class PmDialog {
                 r.setText(txt);
                 r.setTextSize(14);
                 boolean hot = i == actionDefault;
-                r.setTextColor(muted ? 0xFF8A97A3 : (hot ? 0xFF38C6F4 : 0xFFF2F6F9));
+                r.setTextColor(muted ? Theme.TEXT2 : (hot ? Theme.ACCENT : Theme.TEXT));
                 r.setPadding(0, dp(14), 0, dp(14));
                 if (i > 0) {
                     View line = new View(act);
-                    line.setBackgroundColor(0x14FFFFFF);
+                    line.setBackgroundColor(Theme.STROKE_SOFT);
                     card.addView(line, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
                 }
@@ -180,18 +180,18 @@ public class PmDialog {
                 row.setPadding(0, dp(13), 0, dp(13));
                 if (i > 0) {
                     View line = new View(act);
-                    line.setBackgroundColor(0x14FFFFFF);
+                    line.setBackgroundColor(Theme.STROKE_SOFT);
                     card.addView(line, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
                 }
                 TextView t = new TextView(act);
                 t.setText(choices[i]);
                 t.setTextSize(14);
-                t.setTextColor(i == choiceSelected ? 0xFF38C6F4 : 0xFFF2F6F9);
+                t.setTextColor(i == choiceSelected ? Theme.ACCENT : Theme.TEXT);
                 row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 if (i == choiceSelected) {
                     android.widget.ImageView ck = new android.widget.ImageView(act);
-                    ck.setImageBitmap(Icons.make(act, Icons.CHECK, 0xFF38C6F4, dp(16)));
+                    ck.setImageBitmap(Icons.make(act, Icons.CHECK, Theme.ACCENT, dp(16)));
                     row.addView(ck);
                 }
                 row.setOnClickListener(v -> {
@@ -206,7 +206,7 @@ public class PmDialog {
                 || cancelText != null || onCancel != null);
         if (hasButtons) {
             View line = new View(act);
-            line.setBackgroundColor(0x14FFFFFF);
+            line.setBackgroundColor(Theme.STROKE_SOFT);
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
             llp.topMargin = dp(14);
@@ -222,8 +222,8 @@ public class PmDialog {
             c.setTextSize(15);
             c.setGravity(Gravity.CENTER);
             c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            c.setTextColor(0xFF8A97A3);
-            c.setBackground(round(0xFF141A21, dp(12), dp(1), 0x1AFFFFFF));
+            c.setTextColor(Theme.TEXT2);
+            c.setBackground(round(Theme.CARD2, dp(12), dp(1), Theme.STROKE));
             c.setOnClickListener(v -> {
                 dlg.dismiss();
                 if (onCancel != null) onCancel.run();
@@ -237,8 +237,8 @@ public class PmDialog {
             o.setTextSize(15);
             o.setGravity(Gravity.CENTER);
             o.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            o.setTextColor(0xFF061016);
-            o.setBackground(round(danger ? 0xFFFF5D5D : 0xFF38C6F4, dp(12), 0, 0));
+            o.setTextColor(Theme.ACCENT_INK);
+            o.setBackground(round(danger ? Theme.DANGER : Theme.ACCENT, dp(12), 0, 0));
             o.setOnClickListener(v -> {
                 if (onOk != null) onOk.run();
                 dlg.dismiss();

@@ -30,7 +30,7 @@ public class PmUi {
     public static LinearLayout card(Context c) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(0xFF12171E, dp(c, 18), dp(c, 1), 0x1FFFFFFF));
+        card.setBackground(round(Theme.CARD, dp(c, 18), dp(c, 1), Theme.STROKE));
         int p = dp(c, 16);
         card.setPadding(p, dp(c, 16), p, dp(c, 14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -44,14 +44,14 @@ public class PmUi {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(15);
-        t.setTextColor(0xFFF2F6F9);
+        t.setTextColor(Theme.TEXT);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         return t;
     }
 
     public static View divider(Context c) {
         View v = new View(c);
-        v.setBackgroundColor(0x14FFFFFF);
+        v.setBackgroundColor(Theme.STROKE_SOFT);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 0.7f)));
         lp.topMargin = dp(c, 12);
@@ -68,13 +68,13 @@ public class PmUi {
         TextView l = new TextView(c);
         l.setText(label);
         l.setTextSize(14);
-        l.setTextColor(0xFFF2F6F9);
+        l.setTextColor(Theme.TEXT);
         r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         TextView v = new TextView(c);
         v.setText(value);
         v.setTextSize(13);
-        v.setTextColor(0xFF8A97A3);
+        v.setTextColor(Theme.TEXT2);
         v.setTag("value");
         r.addView(v);
 
@@ -82,7 +82,7 @@ public class PmUi {
             TextView a = new TextView(c);
             a.setText("›");
             a.setTextSize(17);
-            a.setTextColor(0xFF5C6B78);
+            a.setTextColor(Theme.HINT);
             a.setPadding(dp(c, 7), 0, 0, 0);
             r.addView(a);
         }
@@ -103,7 +103,7 @@ public class PmUi {
         final FrameLayout box = new FrameLayout(c);
         final int w = dp(c, 44), h = dp(c, 26);
         box.setLayoutParams(new LinearLayout.LayoutParams(w, h));
-        box.setBackground(round(on[0] ? 0xFF38C6F4 : 0xFF2A323C, h / 2f, 0, 0));
+        box.setBackground(round(on[0] ? Theme.ACCENT : Theme.TOGGLE_OFF, h / 2f, 0, 0));
 
         final View knob = new View(c);
         final int kd = dp(c, 20);
@@ -116,7 +116,7 @@ public class PmUi {
 
         box.setOnClickListener(v -> {
             on[0] = !on[0];
-            box.setBackground(round(on[0] ? 0xFF38C6F4 : 0xFF2A323C, h / 2f, 0, 0));
+            box.setBackground(round(on[0] ? Theme.ACCENT : Theme.TOGGLE_OFF, h / 2f, 0, 0));
             FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) knob.getLayoutParams();
             l.leftMargin = on[0] ? w - kd - dp(c, 3) : dp(c, 3);
             knob.setLayoutParams(l);
@@ -142,7 +142,7 @@ public class PmUi {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(15);
-        t.setTextColor(0xFFC6D2DC);
+        t.setTextColor(Theme.TEXT3);
         t.setGravity(Gravity.CENTER);
         t.setBackground(round(0x00000000, dp(c, 13), dp(c, 1), 0x66FFFFFF));
         t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 26), dp(c, 26)));

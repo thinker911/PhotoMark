@@ -29,7 +29,7 @@ public class AnnoView extends View {
     private final List<List<Anno>> redo = new ArrayList<>();
 
     public int tool = Anno.ARROW;
-    public int color = 0xFF38C6F4;
+    public int color = Theme.ACCENT;
     public float stroke = 0.006f;
     public boolean boxTool = true;
     public boolean textBoxTool = true;   // 当前文字工具是否带框（文字标注 vs 纯文字）
@@ -64,7 +64,7 @@ public class AnnoView extends View {
         setLayerType(LAYER_TYPE_HARDWARE, null);
         selPaint.setStyle(Paint.Style.STROKE);
         selPaint.setStrokeWidth(dpx(1.4f));
-        selPaint.setColor(0xFF38C6F4);
+        selPaint.setColor(Theme.ACCENT);
         selPaint.setPathEffect(new DashPathEffect(new float[]{dpx(5), dpx(4)}, 0));
         dotPaint.setStyle(Paint.Style.FILL);
     }
@@ -160,7 +160,7 @@ public class AnnoView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        c.drawColor(0xFF0C0F14);
+        c.drawColor(Theme.BG);
         if (bmp == null) return;
         RectF r = imgRect();
         c.drawBitmap(bmp, null, r, bg);
@@ -185,7 +185,7 @@ public class AnnoView extends View {
         c.save();
         c.translate(r.left, r.top);
 
-        dotPaint.setColor(0xFF38C6F4);
+        dotPaint.setColor(Theme.ACCENT);
         List<PointF> hs = selected.handles(r.width(), r.height());
         // 非文字：只有一个「大小」点，落在标注外侧，用细连线指出归属
         if (hs.size() == 1 && selected.type != Anno.TEXT) {
@@ -200,15 +200,15 @@ public class AnnoView extends View {
         }
         for (PointF p : hs) {
             c.drawCircle(p.x, p.y, dpx(5.5f), dotPaint);
-            dotPaint.setColor(0xFF0C0F14);
+            dotPaint.setColor(Theme.BG);
             c.drawCircle(p.x, p.y, dpx(2.6f), dotPaint);
-            dotPaint.setColor(0xFF38C6F4);
+            dotPaint.setColor(Theme.ACCENT);
         }
 
         // ✕ 角标：包围框上边中间，太靠顶或超出图片时一律收回图片内
         PointF cp = closePos(b, r);
         float cx = cp.x, cy = cp.y;
-        dotPaint.setColor(0xFFFF5D5D);
+        dotPaint.setColor(Theme.DANGER);
         c.drawCircle(cx, cy, dpx(12), dotPaint);
         Paint xp = new Paint(Paint.ANTI_ALIAS_FLAG);
         xp.setColor(0xFFFFFFFF);

@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Theme.apply(this);
         Store.init(this);
         buildUI();
     }
@@ -117,7 +118,7 @@ public class MainActivity extends Activity {
     private void buildUI() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0C0F14);
+        root.setBackgroundColor(Theme.BG);
         root.setFitsSystemWindows(true);
         int pad = dp(16);
 
@@ -131,17 +132,17 @@ public class MainActivity extends Activity {
         searchBox = new LinearLayout(this);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
+        searchBox.setBackground(round(Theme.CARD, dp(14), dp(1), Theme.STROKE));
         ImageView sIcon = new ImageView(this);
-        sIcon.setImageBitmap(Icons.make(this, Icons.SEARCH, 0xFF7A8794, dp(18)));
+        sIcon.setImageBitmap(Icons.make(this, Icons.SEARCH, Theme.HINT, dp(18)));
         searchBox.addView(sIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
         ((LinearLayout.LayoutParams) sIcon.getLayoutParams()).leftMargin = dp(13);
 
         EditText search = new EditText(this);
         searchField = search;
         search.setHint("搜索分组");
-        search.setHintTextColor(0xFF7A8794);
-        search.setTextColor(0xFFF2F6F9);
+        search.setHintTextColor(Theme.HINT);
+        search.setTextColor(Theme.TEXT);
         search.setTextSize(14);
         search.setSingleLine();
         search.setBackgroundColor(0x00000000);
@@ -160,7 +161,7 @@ public class MainActivity extends Activity {
         top.addView(searchBox, new LinearLayout.LayoutParams(0, dp(44), 1));
 
         ImageView menu = new ImageView(this);
-        menu.setImageBitmap(Icons.make(this, Icons.MORE, 0xFFF2F6F9, dp(22)));
+        menu.setImageBitmap(Icons.make(this, Icons.MORE, Theme.TEXT, dp(22)));
         menu.setPadding(dp(12), dp(11), dp(8), dp(11));
         menu.setOnClickListener(v -> showMenu(menu));
         top.addView(menu);
@@ -193,9 +194,9 @@ public class MainActivity extends Activity {
         chipBar.addView(hs, new LinearLayout.LayoutParams(0, dp(40), 1));
 
         gridBtn = new ImageView(this);
-        gridBtn.setImageBitmap(Icons.make(this, Icons.GRID, 0xFF8A97A3, dp(17)));
+        gridBtn.setImageBitmap(Icons.make(this, Icons.GRID, Theme.TEXT2, dp(17)));
         gridBtn.setPadding(dp(11), dp(7), dp(11), dp(7));
-        gridBtn.setBackground(round(0xFF141A21, dp(14), dp(1), 0x1AFFFFFF));
+        gridBtn.setBackground(round(Theme.CARD2, dp(14), dp(1), Theme.STROKE));
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(39), dp(39));
         glp.leftMargin = dp(8);
         gridBtn.setLayoutParams(glp);
@@ -236,7 +237,7 @@ public class MainActivity extends Activity {
 
         suggestPanel = new LinearLayout(this);
         suggestPanel.setOrientation(LinearLayout.VERTICAL);
-        suggestPanel.setBackground(round(0xFF161B22, dp(14), dp(1), 0x1AFFFFFF));
+        suggestPanel.setBackground(round(Theme.CARD, dp(14), dp(1), Theme.STROKE));
         suggestPanel.setPadding(dp(6), dp(6), dp(6), dp(6));
         suggestPanel.setVisibility(View.GONE);
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
@@ -254,9 +255,9 @@ public class MainActivity extends Activity {
 
         // 全选放最前
         FrameLayout allWrap = new FrameLayout(this);
-        allWrap.setBackground(round(0xFF1B222B, dp(12), dp(1), 0x1AFFFFFF));
+        allWrap.setBackground(round(Theme.CARD2, dp(12), dp(1), Theme.STROKE));
         selectAllIcon = new ImageView(this);
-        selectAllIcon.setImageBitmap(Icons.make(this, Icons.CIRCLE, 0xFFF2F6F9, dp(20)));
+        selectAllIcon.setImageBitmap(Icons.make(this, Icons.CIRCLE, Theme.TEXT, dp(20)));
         FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(dp(20), dp(20));
         alp.gravity = Gravity.CENTER;
         allWrap.addView(selectAllIcon, alp);
@@ -279,9 +280,9 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(txt);
         t.setTextSize(13);
-        t.setTextColor(0xFFF2F6F9);
+        t.setTextColor(Theme.TEXT);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(round(0xFF1B222B, dp(12), dp(1), 0x1AFFFFFF));
+        t.setBackground(round(Theme.CARD2, dp(12), dp(1), Theme.STROKE));
         t.setOnClickListener(v -> r.run());
         return t;
     }
@@ -291,12 +292,12 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(dp(14), 0, dp(12), 0);
-        l.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+        l.setBackground(round(Theme.CARD, dp(18), dp(1), Theme.STROKE));
 
         FrameLayout ic = new FrameLayout(this);
-        ic.setBackground(round(0x1F38C6F4, dp(11), dp(1), 0x3338C6F4));
+        ic.setBackground(round(Theme.ACCENT_SOFT, dp(11), dp(1), Theme.ACCENT_SOFT));
         ImageView iv = new ImageView(this);
-        iv.setImageBitmap(Icons.make(this, icon, 0xFF38C6F4, dp(20)));
+        iv.setImageBitmap(Icons.make(this, icon, Theme.ACCENT, dp(20)));
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(20), dp(20));
         ilp.gravity = Gravity.CENTER;
         ic.addView(iv, ilp);
@@ -307,12 +308,12 @@ public class MainActivity extends Activity {
         col.setPadding(dp(11), 0, 0, 0);
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextColor(0xFFF2F6F9);
+        t.setTextColor(Theme.TEXT);
         t.setTextSize(14);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         TextView s = new TextView(this);
         s.setText(sub);
-        s.setTextColor(0xFF8A97A3);
+        s.setTextColor(Theme.TEXT2);
         s.setTextSize(10.5f);
         s.setPadding(0, dp(3), 0, 0);
         if ("拍照标注".equals(title)) shotSub = s;
@@ -343,7 +344,7 @@ public class MainActivity extends Activity {
                 pth.lineTo(dp(88), getHeight());
                 pth.close();
                 android.graphics.Paint pp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                pp.setColor(0xFF161B22);
+                pp.setColor(Theme.CARD);
                 cv.drawPath(pth, pp);
             }
         };
@@ -352,7 +353,7 @@ public class MainActivity extends Activity {
         nlp2.rightMargin = dp(34);
         holder.addView(notch, nlp2);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(0xFF161B22, dp(14), dp(1), 0x26FFFFFF));
+        card.setBackground(round(Theme.CARD, dp(14), dp(1), Theme.STROKE));
         card.setPadding(0, dp(6), 0, dp(6));
 
         String[] items = {"清空数据", "导出备份", "恢复备份", "系统设置"};
@@ -364,12 +365,12 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(13), dp(14), dp(13));
             ImageView ic = new ImageView(this);
-            ic.setImageBitmap(Icons.make(this, icons[i], danger ? 0xFFFF5D5D : 0xFFF2F6F9, dp(20)));
+            ic.setImageBitmap(Icons.make(this, icons[i], danger ? Theme.DANGER : Theme.TEXT, dp(20)));
             row.addView(ic, new LinearLayout.LayoutParams(dp(20), dp(20)));
             TextView t = new TextView(this);
             t.setText(items[i]);
             t.setTextSize(15);
-            t.setTextColor(danger ? 0xFFFF5D5D : 0xFFF2F6F9);
+            t.setTextColor(danger ? Theme.DANGER : Theme.TEXT);
             t.setPadding(dp(12), 0, 0, 0);
             row.addView(t);
             row.setOnClickListener(v -> {
@@ -382,7 +383,7 @@ public class MainActivity extends Activity {
             card.addView(row);
             if (i < items.length - 1) {
                 View line = new View(this);
-                line.setBackgroundColor(0x14FFFFFF);
+                line.setBackgroundColor(Theme.STROKE_SOFT);
                 LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
                 llp.leftMargin = dp(12);
@@ -1048,7 +1049,7 @@ public class MainActivity extends Activity {
         if (hits.isEmpty()) {
             TextView t = new TextView(this);
             t.setText("没有匹配的分组");
-            t.setTextColor(0xFF8A97A3);
+            t.setTextColor(Theme.TEXT2);
             t.setTextSize(13);
             t.setPadding(dp(12), dp(12), dp(12), dp(12));
             suggestPanel.addView(t);
@@ -1071,13 +1072,13 @@ public class MainActivity extends Activity {
                 int at = full.toLowerCase().indexOf(lq);
                 if (at >= 0) {
                     SpannableString sp = new SpannableString(full);
-                    sp.setSpan(new ForegroundColorSpan(0xFF38C6F4), at, at + lq.length(),
+                    sp.setSpan(new ForegroundColorSpan(Theme.ACCENT), at, at + lq.length(),
                             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     nm.setText(sp);
                 } else {
                     nm.setText(full);
                 }
-                nm.setTextColor(0xFFF2F6F9);
+                nm.setTextColor(Theme.TEXT);
                 nm.setTextSize(14);
                 nm.setSingleLine();
                 row.addView(nm, new LinearLayout.LayoutParams(0,
@@ -1086,8 +1087,8 @@ public class MainActivity extends Activity {
                 TextView tag = new TextView(this);
                 tag.setText(exact ? "精准" : "模糊");
                 tag.setTextSize(10);
-                tag.setTextColor(exact ? 0xFF38C6F4 : 0xFF8A97A3);
-                tag.setBackground(round(exact ? 0x1F38C6F4 : 0x00000000, dp(6), 0, 0));
+                tag.setTextColor(exact ? Theme.ACCENT : Theme.TEXT2);
+                tag.setBackground(round(exact ? Theme.ACCENT_SOFT : 0x00000000, dp(6), 0, 0));
                 tag.setPadding(dp(6), dp(2), dp(6), dp(2));
                 LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1096,7 +1097,7 @@ public class MainActivity extends Activity {
 
                 TextView c = new TextView(this);
                 c.setText(cnt[idx] + " 张");
-                c.setTextColor(0xFF5C6B78);
+                c.setTextColor(Theme.HINT);
                 c.setTextSize(11);
                 row.addView(c);
 
@@ -1167,9 +1168,9 @@ public class MainActivity extends Activity {
             String id = v.getTag() == null ? "" : v.getTag().toString();
             boolean on = id.equals(filter);
             TextView t = (TextView) v;
-            t.setTextColor(on ? 0xFF05222E : 0xFFC6D2DC);
-            t.setBackground(round(on ? 0xFF38C6F4 : 0xFF161B22, dp(15), dp(1),
-                    on ? 0x00000000 : 0x1AFFFFFF));
+            t.setTextColor(on ? Theme.ACCENT_INK : Theme.TEXT3);
+            t.setBackground(round(on ? Theme.ACCENT : Theme.CARD, dp(15), dp(1),
+                    on ? 0x00000000 : Theme.STROKE));
         }
     }
 
@@ -1261,7 +1262,7 @@ public class MainActivity extends Activity {
             boolean all = !current.isEmpty() && selected.size() >= current.size();
             selectAllIcon.setImageBitmap(Icons.make(this,
                     all ? Icons.CIRCLE_CHECK : Icons.CIRCLE,
-                    all ? 0xFF38C6F4 : 0xFFF2F6F9, dp(20)));
+                    all ? Theme.ACCENT : Theme.TEXT, dp(20)));
         }
     }
 
@@ -1377,16 +1378,16 @@ public class MainActivity extends Activity {
         box.setTag("selmark");
         // 只留一圈细描边，不给照片压色
         View ov = new View(this);
-        ov.setBackground(round(0x00000000, dp(14), Math.max(2, dp(1.5f)), 0xFF38C6F4));
+        ov.setBackground(round(0x00000000, dp(14), Math.max(2, dp(1.5f)), Theme.ACCENT));
         box.addView(ov, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 与分类管理多选同款：实心圆 + 矢量勾
         GradientDrawable cir = new GradientDrawable();
         cir.setShape(GradientDrawable.OVAL);
-        cir.setColor(0xFF38C6F4);
+        cir.setColor(Theme.ACCENT);
         ImageView ck = new ImageView(this);
         ck.setBackground(cir);
-        ck.setImageBitmap(Icons.make(this, Icons.CHECK, 0xFF04202B, dp(13)));
+        ck.setImageBitmap(Icons.make(this, Icons.CHECK, Theme.ACCENT_INK, dp(13)));
         ck.setPadding(dp(4.5f), dp(4.5f), dp(4.5f), dp(4.5f));
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22));
         clp.gravity = Gravity.TOP | Gravity.RIGHT;
@@ -1573,7 +1574,7 @@ public class MainActivity extends Activity {
 
             ImageView iv = new ImageView(MainActivity.this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setBackground(round(0xFF0C0F14, dp(14), 0, 0));
+            iv.setBackground(round(Theme.BG, dp(14), 0, 0));
             iv.setClipToOutline(true);
             iv.setLayoutParams(new FrameLayout.LayoutParams(side, hSide));
             final Store.Photo p = current.get(i);

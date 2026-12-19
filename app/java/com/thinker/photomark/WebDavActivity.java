@@ -27,6 +27,7 @@ public class WebDavActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Theme.apply(this);
         sp = getSharedPreferences("pm", MODE_PRIVATE);
         oUrl = sp.getString("dav_url", "");
         oUser = sp.getString("dav_user", "");
@@ -36,14 +37,14 @@ public class WebDavActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0C0F14);
+        root.setBackgroundColor(Theme.BG);
         root.setFitsSystemWindows(true);
 
         // 顶栏
         FrameLayout top = new FrameLayout(this);
         top.setPadding(dp(10), dp(12), dp(12), dp(6));
         ImageView back = new ImageView(this);
-        back.setImageBitmap(Icons.make(this, Icons.BACK, 0xFFF2F6F9, dp(22)));
+        back.setImageBitmap(Icons.make(this, Icons.BACK, Theme.TEXT, dp(22)));
         back.setPadding(dp(6), dp(6), dp(6), dp(6));
         back.setOnClickListener(v -> finish());
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -54,14 +55,14 @@ public class WebDavActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("WebDAV 备份");
         title.setTextSize(17);
-        title.setTextColor(0xFFF2F6F9);
+        title.setTextColor(Theme.TEXT);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.gravity = Gravity.CENTER;
         top.addView(title, tlp);
 
-        TextView test = PmUi.pill(this, "测试连接", 0xFF38C6F4, 76, 30);
+        TextView test = PmUi.pill(this, "测试连接", Theme.ACCENT, 76, 30);
         test.setOnClickListener(v -> testConn());
         FrameLayout.LayoutParams tstp = new FrameLayout.LayoutParams(
                 dp(76), dp(30));
@@ -104,7 +105,7 @@ public class WebDavActivity extends Activity {
         LinearLayout r5 = PmUi.row(this, "保留备份数量", "", false);
         keepVal = PmUi.valueOf(r5);
         keepVal.setText(sp.getInt("keep", 30) + " 份");
-        keepVal.setTextColor(0xFF8A97A3);
+        keepVal.setTextColor(Theme.TEXT2);
         keepVal.setPadding(0, 0, dp(10), 0);
         keepVal.setOnClickListener(v -> editKeep());
         TextView minus = PmUi.circleBtn(this, "−");
@@ -150,8 +151,8 @@ public class WebDavActivity extends Activity {
         cancel.setText("取消");
         cancel.setTextSize(15);
         cancel.setGravity(Gravity.CENTER);
-        cancel.setTextColor(0xFFC6D2DC);
-        cancel.setBackground(PmUi.round(0x00000000, dp(12), dp(1), 0x33FFFFFF));
+        cancel.setTextColor(Theme.TEXT3);
+        cancel.setBackground(PmUi.round(0x00000000, dp(12), dp(1), Theme.STROKE));
         cancel.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1));
         cancel.setOnClickListener(v -> {
             sp.edit().putString("dav_url", oUrl).putString("dav_user", oUser)
@@ -163,8 +164,8 @@ public class WebDavActivity extends Activity {
         done.setText("完成");
         done.setTextSize(15);
         done.setGravity(Gravity.CENTER);
-        done.setTextColor(0xFF0C0F14);
-        done.setBackground(PmUi.round(0xFF38C6F4, dp(12), 0, 0));
+        done.setTextColor(Theme.BG);
+        done.setBackground(PmUi.round(Theme.ACCENT, dp(12), 0, 0));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(48), 1);
         dlp.leftMargin = dp(10);
         done.setLayoutParams(dlp);
@@ -189,7 +190,7 @@ public class WebDavActivity extends Activity {
         keepVal.setText(sp.getInt("keep", 30) + " 份");
         if (url.isEmpty()) {
             status.setText("● 未配置服务器地址");
-            status.setTextColor(0xFF5C6B78);
+            status.setTextColor(Theme.HINT);
         }
     }
 
@@ -226,7 +227,7 @@ public class WebDavActivity extends Activity {
             sp.edit().putString(key, v).apply();
             refresh();
             status.setText("● 已修改，点右上角测试连接");
-            status.setTextColor(0xFF8A97A3);
+            status.setTextColor(Theme.TEXT2);
         }).cancel("取消", null);
         h[0].show();
     }
@@ -238,7 +239,7 @@ public class WebDavActivity extends Activity {
         final String user = sp.getString("dav_user", "");
         final String pass = sp.getString("dav_pass", "");
         status.setText("● 正在连接…");
-        status.setTextColor(0xFF8A97A3);
+        status.setTextColor(Theme.TEXT2);
         new Thread(() -> {
             long t0 = System.currentTimeMillis();
             String err = WebDav.probeWrite(base, user, pass);
@@ -280,6 +281,6 @@ public class WebDavActivity extends Activity {
 
     private void fail(String msg) {
         status.setText("● " + msg);
-        status.setTextColor(0xFFFF5D5D);
+        status.setTextColor(Theme.DANGER);
     }
 }

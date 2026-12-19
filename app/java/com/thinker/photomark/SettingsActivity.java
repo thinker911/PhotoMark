@@ -62,17 +62,18 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Theme.apply(this);
         sp = getSharedPreferences("pm", MODE_PRIVATE);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0C0F14);
+        root.setBackgroundColor(Theme.BG);
         root.setFitsSystemWindows(true);
 
         FrameLayout top = new FrameLayout(this);
         top.setPadding(dp(10), dp(12), dp(10), dp(6));
         ImageView back = new ImageView(this);
-        back.setImageBitmap(Icons.make(this, Icons.BACK, 0xFFF2F6F9, dp(22)));
+        back.setImageBitmap(Icons.make(this, Icons.BACK, Theme.TEXT, dp(22)));
         back.setPadding(dp(6), dp(6), dp(6), dp(6));
         back.setOnClickListener(v -> finish());
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -82,7 +83,7 @@ public class SettingsActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("设置");
         title.setTextSize(17);
-        title.setTextColor(0xFFF2F6F9);
+        title.setTextColor(Theme.TEXT);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -97,6 +98,18 @@ public class SettingsActivity extends Activity {
         box.setPadding(dp(16), dp(6), dp(16), dp(24));
 
         // ── 拍摄
+        // ── 主题（置顶）：跟随系统 / 深色 / 浅色
+        LinearLayout ct = PmUi.card(this);
+        LinearLayout themeRow = PmUi.row(this, "主题颜色", Theme.modeName(this), true);
+        final TextView themeVal = PmUi.valueOf(themeRow);
+        themeRow.setOnClickListener(v -> PmDialog.of(this)
+                .choices(new String[]{"跟随系统", "深色主题", "浅色主题"}, Theme.mode(this), i -> {
+                    Theme.setMode(this, i);
+                    recreate();               // 换主题后整页重建
+                }).show());
+        ct.addView(themeRow);
+        box.addView(ct);
+
         // ── 调用系统相机（只保留开关行，不要标题）
         LinearLayout c0 = PmUi.card(this);
         LinearLayout camRow = PmUi.row(this, "调用系统相机", "", false);
@@ -107,7 +120,7 @@ public class SettingsActivity extends Activity {
         TextView camHint = new TextView(this);
         camHint.setText("开：用系统相机拍，画质最好；关：用 App 内置相机（系统相机打不开时备用）");
         camHint.setTextSize(12);
-        camHint.setTextColor(0xFF5C6B78);
+        camHint.setTextColor(Theme.HINT);
         camHint.setPadding(dp(2), dp(10), 0, dp(2));
         c0.addView(camHint);
         box.addView(c0);
@@ -122,7 +135,7 @@ public class SettingsActivity extends Activity {
         TextView galHint = new TextView(this);
         galHint.setText("开：另存一份到 Pictures/PhotoMark；关：只留在 App 里");
         galHint.setTextSize(12);
-        galHint.setTextColor(0xFF5C6B78);
+        galHint.setTextColor(Theme.HINT);
         galHint.setPadding(dp(2), dp(10), 0, dp(2));
         cs.addView(galHint);
         box.addView(cs);
@@ -146,7 +159,7 @@ public class SettingsActivity extends Activity {
 
         hint = new TextView(this);
         hint.setTextSize(12);
-        hint.setTextColor(0xFF5C6B78);
+        hint.setTextColor(Theme.HINT);
         hint.setPadding(dp(2), dp(10), 0, dp(2));
         c1.addView(hint);
         box.addView(c1);
@@ -181,18 +194,18 @@ public class SettingsActivity extends Activity {
 
         LinearLayout nowBtn = new LinearLayout(this);
         nowBtn.setGravity(Gravity.CENTER);
-        nowBtn.setBackground(PmUi.round(0x0D38C6F4, dp(12), dp(1), 0xFF38C6F4));
+        nowBtn.setBackground(PmUi.round(Theme.ACCENT_FILL, dp(12), dp(1), Theme.ACCENT));
         LinearLayout.LayoutParams nbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         nbLp.topMargin = dp(16);
         nowBtn.setLayoutParams(nbLp);
         ImageView ic = new ImageView(this);
-        ic.setImageBitmap(Icons.make(this, Icons.REFRESH, 0xFF38C6F4, dp(18)));
+        ic.setImageBitmap(Icons.make(this, Icons.REFRESH, Theme.ACCENT, dp(18)));
         nowBtn.addView(ic, new LinearLayout.LayoutParams(dp(18), dp(18)));
         TextView nt = new TextView(this);
         nt.setText("立即备份");
         nt.setTextSize(14);
-        nt.setTextColor(0xFF38C6F4);
+        nt.setTextColor(Theme.ACCENT);
         nt.setPadding(dp(8), 0, 0, 0);
         nowBtn.addView(nt);
         nowBtn.setOnClickListener(v -> backupNow());
@@ -215,7 +228,7 @@ public class SettingsActivity extends Activity {
         final TextView usedVal = PmUi.valueOf(usedRow);
         usedVal.setTextSize(18);
         usedVal.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        usedVal.setTextColor(0xFF38C6F4);
+        usedVal.setTextColor(Theme.ACCENT);
         TextView usedLabel = (TextView) usedRow.getChildAt(0);
         usedLabel.setTextSize(15);
         usedLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -223,7 +236,7 @@ public class SettingsActivity extends Activity {
         TextView usedSub = new TextView(this);
         usedSub.setText("正在统计本机占用…");
         usedSub.setTextSize(12.5f);
-        usedSub.setTextColor(0xFF7A8794);
+        usedSub.setTextColor(Theme.HINT);
         usedSub.setPadding(0, dp(6), 0, dp(2));
         c4.addView(usedSub);
         box.addView(c4);
@@ -245,7 +258,7 @@ public class SettingsActivity extends Activity {
         } catch (Exception ignored) { }
         ver.setText("PhotoMark · " + vname);
         ver.setTextSize(11);
-        ver.setTextColor(0xFF3E4B57);
+        ver.setTextColor(Theme.HINT2);
         about.addView(ver);
         box.addView(about);
 
@@ -283,9 +296,9 @@ public class SettingsActivity extends Activity {
         TextView[] all = {tierHigh, tierMid, tierLow};
         for (int i = 0; i < all.length; i++) {
             boolean on = i == idx;
-            all[i].setBackground(on ? PmUi.round(0xFF38C6F4, dp(20), 0, 0)
-                    : PmUi.round(0xFF1B2129, dp(20), 0, 0));
-            all[i].setTextColor(on ? 0xFF0C0F14 : 0xFF8A97A3);
+            all[i].setBackground(on ? PmUi.round(Theme.ACCENT, dp(20), 0, 0)
+                    : PmUi.round(Theme.CARD2, dp(20), 0, 0));
+            all[i].setTextColor(on ? Theme.BG : Theme.TEXT2);
         }
         hint.setText(idx == 0 ? "长边 4096 · 约 3 MB / 张"
                 : idx == 1 ? "长边 2560 · 约 1 MB / 张" : "长边 1600 · 约 400 KB / 张");
@@ -294,7 +307,7 @@ public class SettingsActivity extends Activity {
     private void applyDavStatus() {
         boolean ok = !sp.getString("dav_url", "").isEmpty();
         davStatus.setText(ok ? "已配置" : "未配置");
-        davStatus.setTextColor(ok ? 0xFF7CF59B : 0xFF8A97A3);
+        davStatus.setTextColor(ok ? 0xFF7CF59B : Theme.TEXT2);
     }
 
     private void chooseDays(final TextView show) {
@@ -320,7 +333,7 @@ public class SettingsActivity extends Activity {
         backupBox.removeAllViews();
         TextView loading = new TextView(this);
         loading.setText("读取中…");
-        loading.setTextColor(0xFF5C6B78);
+        loading.setTextColor(Theme.HINT);
         loading.setTextSize(12);
         loading.setPadding(0, dp(6), 0, dp(4));
         backupBox.addView(loading);
@@ -339,7 +352,7 @@ public class SettingsActivity extends Activity {
             if (items.size() > 10) {
                 TextView more = new TextView(this);
                 more.setText("共 " + items.size() + " 份，点击下载");
-                more.setTextColor(0xFF38C6F4);
+                more.setTextColor(Theme.ACCENT);
                 more.setTextSize(12);
                 more.setGravity(Gravity.CENTER);
                 more.setPadding(0, dp(12), 0, dp(2));
@@ -360,21 +373,21 @@ public class SettingsActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         TextView n = new TextView(this);
         n.setText(it.name.replace(".pmbak", ""));
-        n.setTextColor(0xFFF2F6F9);
+        n.setTextColor(Theme.TEXT);
         n.setTextSize(13);
         n.setSingleLine();
         col.addView(n);
         TextView sz = new TextView(this);
         sz.setText((it.size > 0 ? (it.size / 1024 / 1024f >= 1 ? String.format(Locale.US, "%.1f MB", it.size / 1048576f) : (it.size / 1024) + " KB") : "")
                 + (it.date != null && !it.date.isEmpty() ? " · " + shortDate(it.date) : ""));
-        sz.setTextColor(0xFF8A97A3);
+        sz.setTextColor(Theme.TEXT2);
         sz.setTextSize(12);
         sz.setPadding(0, dp(3), 0, 0);
         col.addView(sz);
         r.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         ImageView dl = new ImageView(this);
-        dl.setImageBitmap(Icons.make(this, Icons.DOWNLOAD, 0xFF38C6F4, dp(20)));
+        dl.setImageBitmap(Icons.make(this, Icons.DOWNLOAD, Theme.ACCENT, dp(20)));
         dl.setPadding(dp(8), dp(8), 0, dp(8));
         dl.setOnClickListener(v -> downloadItem(it));
         r.addView(dl);
@@ -392,7 +405,7 @@ public class SettingsActivity extends Activity {
     private void addHint(String s) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextColor(0xFF5C6B78);
+        t.setTextColor(Theme.HINT);
         t.setTextSize(12);
         t.setPadding(0, dp(6), 0, dp(4));
         backupBox.addView(t);

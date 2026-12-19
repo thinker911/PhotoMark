@@ -44,15 +44,15 @@ public class PmToast {
         box.setGravity(Gravity.CENTER);
         box.setPadding((int) (26 * d), (int) (20 * d), (int) (26 * d), (int) (22 * d));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xFF161B22);
+        g.setColor(Theme.CARD);
         g.setCornerRadius(18 * d);
-        g.setStroke((int) d, 0x1AFFFFFF);
+        g.setStroke((int) d, Theme.STROKE);
         box.setBackground(g);
 
         TextView t = new TextView(a);
         t.setText(title);
         t.setTextSize(15);
-        t.setTextColor(0xFFF2F6F9);
+        t.setTextColor(Theme.TEXT);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER);
         t.setMaxWidth(maxW - (int) (52 * d));
@@ -62,7 +62,7 @@ public class PmToast {
             TextView b = new TextView(a);
             b.setText(body);
             b.setTextSize(13);
-            b.setTextColor(0xFFB6C3CE);
+            b.setTextColor(Theme.TEXT3);
             b.setGravity(Gravity.CENTER);
             b.setLineSpacing(6 * d, 1f);
             b.setMaxWidth(maxW - (int) (52 * d));
@@ -123,9 +123,9 @@ public class PmToast {
         LinearLayout box = new LinearLayout(a);
         box.setPadding((int) (20 * d), (int) (11 * d), (int) (20 * d), (int) (11 * d));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF0161B22);
+        g.setColor(Theme.TOAST_BG);
         g.setCornerRadius(21 * d);
-        g.setStroke((int) d, 0x1AFFFFFF);
+        g.setStroke((int) d, Theme.STROKE);
         box.setBackground(g);
         box.setClickable(false);
         box.setFocusable(false);
@@ -133,7 +133,7 @@ public class PmToast {
         TextView t = new TextView(a);
         t.setText(msg);
         t.setTextSize(13);
-        t.setTextColor(0xFFF2F6F9);
+        t.setTextColor(Theme.TEXT);
         t.setGravity(Gravity.CENTER);
         box.addView(t);
 
@@ -166,14 +166,14 @@ public class PmToast {
         LinearLayout box = new LinearLayout(c);
         box.setPadding((int) (20 * d), (int) (11 * d), (int) (20 * d), (int) (11 * d));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF0161B22);
+        g.setColor(Theme.TOAST_BG);
         g.setCornerRadius(21 * d);
-        g.setStroke((int) d, 0x1AFFFFFF);
+        g.setStroke((int) d, Theme.STROKE);
         box.setBackground(g);
         TextView t = new TextView(c);
         t.setText(msg);
         t.setTextSize(13);
-        t.setTextColor(0xFFF2F6F9);
+        t.setTextColor(Theme.TEXT);
         t.setGravity(Gravity.CENTER);
         box.addView(t);
         try {

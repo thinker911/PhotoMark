@@ -25,7 +25,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private ImageView undoIv, redoIv, trashIv, toolIcon, colorDot;
     private SeekBar thick;
     private boolean syncingThick = false;
-    private int color = 0xFF38C6F4;
+    private int color = Theme.ACCENT;
     private float stroke = 0.006f;
     private int toolIdx = 0;
     private boolean hadAnnos = false;    // 进来时工程里本来就有标注
@@ -54,7 +54,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private int colorOf(int type) {
         Integer c = toolColor.get(type);
         if (c != null) return c;
-        return type == Anno.TEXT ? defText : 0xFF38C6F4;
+        return type == Anno.TEXT ? defText : Theme.ACCENT;
     }
 
     private void rememberColor(int type, int c) {
@@ -66,7 +66,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         android.content.SharedPreferences sp = getSharedPreferences("pm", MODE_PRIVATE);
         for (int t : new int[]{Anno.ARROW, Anno.DIM, Anno.RECT, Anno.CIRCLE,
                 Anno.TEXT, Anno.PEN, Anno.MOSAIC}) {
-            int def = t == Anno.TEXT ? defText : 0xFF38C6F4;
+            int def = t == Anno.TEXT ? defText : Theme.ACCENT;
             toolColor.put(t, sp.getInt("color_" + t, def));
         }
     }
@@ -83,6 +83,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     @Override
     protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
+        Theme.apply(this);
         Store.init(this);
         // 记住上次用的粗细与颜色
         android.content.SharedPreferences sp = getSharedPreferences("pm", MODE_PRIVATE);
@@ -104,7 +105,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0C0F14);
+        root.setBackgroundColor(Theme.BG);
 
         root.addView(buildTopBar(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
@@ -141,20 +142,20 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        bar.setBackgroundColor(0xFF0C0F14);
+        bar.setBackgroundColor(Theme.BG);
 
-        if (fresh) bar.addView(iconBtn(Icons.X, 0xFFFF5D5D, this::cancelOrExit));
-        else bar.addView(iconBtn(Icons.BACK, 0xFFF2F6F9, this::cancelOrExit));
+        if (fresh) bar.addView(iconBtn(Icons.X, Theme.DANGER, this::cancelOrExit));
+        else bar.addView(iconBtn(Icons.BACK, Theme.TEXT, this::cancelOrExit));
 
         ImageView u = new ImageView(this);
-        u.setImageBitmap(Icons.make(this, Icons.UNDO, 0xFFF2F6F9, dp(24)));
+        u.setImageBitmap(Icons.make(this, Icons.UNDO, Theme.TEXT, dp(24)));
         u.setPadding(dp(10), dp(10), dp(10), dp(10));
         u.setOnClickListener(v -> { view.undo(); syncButtons(); });
         undoIv = u;
         bar.addView(u);
 
         ImageView r = new ImageView(this);
-        r.setImageBitmap(Icons.make(this, Icons.REDO, 0xFFF2F6F9, dp(24)));
+        r.setImageBitmap(Icons.make(this, Icons.REDO, Theme.TEXT, dp(24)));
         r.setPadding(dp(10), dp(10), dp(10), dp(10));
         r.setOnClickListener(v -> { view.redo(); syncButtons(); });
         redoIv = r;
@@ -182,23 +183,23 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         });
         bar.addView(trashIv);
 
-        bar.addView(iconBtn(Icons.SAVE, 0xFF38C6F4, this::save));
+        bar.addView(iconBtn(Icons.SAVE, Theme.ACCENT, this::save));
         return bar;
     }
 
     private View buildBottomBar() {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(0xFF0C0F14);
+        row.setBackgroundColor(Theme.BG);
         row.setPadding(dp(10), dp(10), dp(10), dp(16));
 
         FrameLayout cur = new FrameLayout(this);
-        cur.setBackground(round(0xFF141A21, dp(12), dp(1), 0x1AFFFFFF));
+        cur.setBackground(round(Theme.CARD2, dp(12), dp(1), Theme.STROKE));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(54), dp(42));
         clp.rightMargin = dp(10);
 
         toolIcon = new ImageView(this);
-        toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[0], 0xFF38C6F4, dp(22)));
+        toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[0], Theme.ACCENT, dp(22)));
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(22), dp(22));
         ilp.leftMargin = dp(9);
         ilp.gravity = Gravity.CENTER_VERTICAL | Gravity.LEFT;
@@ -207,7 +208,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         TextView chev = new TextView(this);
         chev.setText("⌄");
         chev.setTextSize(11);
-        chev.setTextColor(0xFF8A97A3);
+        chev.setTextColor(Theme.TEXT2);
         FrameLayout.LayoutParams chlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         chlp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
@@ -255,7 +256,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(c);
-        g.setStroke(dp(2), 0x66FFFFFF);
+        g.setStroke(dp(2), Theme.STROKE);
         return g;
     }
 
@@ -266,12 +267,12 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(16), dp(18), dp(20));
-        card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+        card.setBackground(round(Theme.CARD, dp(18), dp(1), Theme.STROKE));
 
         TextView t = new TextView(this);
         t.setText("工具");
         t.setTextSize(12);
-        t.setTextColor(0xFF8A97A3);
+        t.setTextColor(Theme.TEXT2);
         t.setPadding(dp(2), 0, 0, dp(12));
         card.addView(t);
 
@@ -285,12 +286,12 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 lp.rightMargin = col < 3 ? dp(8) : 0;
                 cell.setLayoutParams(lp);
                 boolean on = idx == toolIdx;
-                cell.setBackground(on ? round(0x2638C6F4, dp(14), dp(1), 0xFF38C6F4)
-                        : round(0x14FFFFFF, dp(14), dp(1), 0x14FFFFFF));
+                cell.setBackground(on ? round(Theme.ACCENT_SOFT, dp(14), dp(1), Theme.ACCENT)
+                        : round(Theme.STROKE_SOFT, dp(14), dp(1), Theme.STROKE_SOFT));
 
                 ImageView iv = new ImageView(this);
                 iv.setImageBitmap(Icons.make(this, TOOL_ICONS[idx],
-                        on ? 0xFF38C6F4 : 0xFFC6D2DC, dp(24)));
+                        on ? Theme.ACCENT : Theme.TEXT3, dp(24)));
                 FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(24), dp(24));
                 ilp.gravity = Gravity.CENTER;
                 cell.addView(iv, ilp);
@@ -298,7 +299,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 TextView nm = new TextView(this);
                 nm.setText(TOOL_NAMES[idx]);
                 nm.setTextSize(9);
-                nm.setTextColor(on ? 0xFF38C6F4 : 0xFF8A97A3);
+                nm.setTextColor(on ? Theme.ACCENT : Theme.TEXT2);
                 FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 nlp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
@@ -360,7 +361,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(16), dp(18), dp(14));
-        card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
+        card.setBackground(round(Theme.CARD, dp(18), dp(1), Theme.STROKE));
 
         final boolean[] pushed = {false};
         final boolean unboxedText = sel != null ? (sel.type == Anno.TEXT && !sel.box)
@@ -444,8 +445,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         done.setText("确定");
         done.setTextSize(15);
         done.setGravity(Gravity.CENTER);
-        done.setTextColor(0xFF0C0F14);
-        done.setBackground(round(0xFF38C6F4, dp(12), 0, 0));
+        done.setTextColor(Theme.BG);
+        done.setBackground(round(Theme.ACCENT, dp(12), 0, 0));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         dlp.topMargin = dp(16);
@@ -471,7 +472,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             TextView t = new TextView(this);
             t.setText(label);
             t.setTextSize(12);
-            t.setTextColor(0xFF8A97A3);
+            t.setTextColor(Theme.TEXT2);
             t.setPadding(dp(2), dp(12), 0, dp(8));
             card.addView(t);
         }
@@ -491,7 +492,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             FrameLayout cell = new FrameLayout(this);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
             cell.setLayoutParams(lp);
-            cell.setBackground(col == current ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
+            cell.setBackground(col == current ? round(Theme.ACCENT_SOFT, dp(10), dp(2), Theme.ACCENT)
                     : round(0x00FFFFFF, dp(10), 0, 0));
             View sw = new View(this);
             sw.setBackground(dot(col));
@@ -503,7 +504,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 pick.accept(col);
                 for (int k = 0; k < all.size(); k++) {
                     all.get(k).setBackground(PALETTE[k] == col
-                            ? round(0x2638C6F4, dp(10), dp(2), 0xFF38C6F4)
+                            ? round(Theme.ACCENT_SOFT, dp(10), dp(2), Theme.ACCENT)
                             : round(0x00FFFFFF, dp(10), 0, 0));
                 }
             });
@@ -550,7 +551,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         view.textBg = TOOL_BOX[idx] ? defBg : defBgU;
         getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("tool", idx).apply();
         if (colorDot != null) colorDot.setBackground(dot(colorOf(TOOL_TYPES[idx])));
-        toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], 0xFF38C6F4, dp(22)));
+        toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], Theme.ACCENT, dp(22)));
         if (toast) PmToast.show(this, TOOL_NAMES[idx]);
     }
 

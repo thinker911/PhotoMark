@@ -20,7 +20,6 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
 import android.hardware.camera2.CaptureRequest;
-import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
@@ -77,27 +76,6 @@ public class CameraActivity extends Activity {
     private int facing = CameraCharacteristics.LENS_FACING_BACK;
     private int sensorOrientation = 90;
     private Rect activeArray;
-    private String lastPreviewDiag = "";
-
-    /** 只读诊断：记录相机实际回报的视野裁剪区域与变焦值，不参与任何成像逻辑 */
-    private void recordCaptureDiag(String key, CaptureResult r) {
-        if (r == null) return;
-        try {
-            Rect c = r.get(CaptureResult.SCALER_CROP_REGION);
-            Float z = null;
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                z = r.get(CaptureResult.CONTROL_ZOOM_RATIO);
-            }
-            String v = (c == null ? "null"
-                    : "[" + c.left + "," + c.top + "-" + c.right + "," + c.bottom
-                      + "] " + c.width() + "x" + c.height())
-                    + " · zoom=" + (z == null ? "null" : String.format(Locale.US, "%.3f", z));
-            if ("preview".equals(key) && v.equals(lastPreviewDiag)) return;
-            if ("preview".equals(key)) lastPreviewDiag = v;
-            getSharedPreferences("camera_diag", MODE_PRIVATE).edit()
-                    .putString(key, v).apply();
-        } catch (Throwable ignored) { }
-    }
     private float maxZoom = 1f;
     private float minZoom = 1f;
     private boolean ratioMode = false;   // 用 CONTROL_ZOOM_RATIO（逻辑相机，可跨到超广角）
@@ -501,22 +479,11 @@ public class CameraActivity extends Activity {
 
             picSize = choosePic(js);
             previewSize = choosePreview(ps, picSize);
-            // 只读诊断：展示上一次/本次相机实际回报的裁剪区域，不改变任何成像参数
-            android.content.SharedPreferences sp =
-                    getSharedPreferences("camera_diag", MODE_PRIVATE);
-            String pv = sp.getString("preview", "等待相机回报");
-            String st = sp.getString("still", "暂无：拍一张后重开相机查看");
-            String array = activeArray == null ? "null"
-                    : activeArray.width() + "x" + activeArray.height();
-            String diag = "预览流 " + previewSize.getWidth() + "x" + previewSize.getHeight()
-                    + " · 照片 " + picSize.getWidth() + "x" + picSize.getHeight()
-                    + "\n阵列 " + array
+            // 临时诊断：打开相机时报一次尺寸，用来核对取景与成片的视场差
+            PmToast.show(this, "预览 " + previewSize.getWidth() + "×" + previewSize.getHeight()
+                    + " · 成片 " + picSize.getWidth() + "×" + picSize.getHeight()
                     + " · 帧 " + (rootF == null ? 0 : rootF.getWidth())
-                    + "x" + (rootF == null ? 0 : rootF.getHeight())
-                    + "\n预览实际 " + pv
-                    + "\n拍照实际 " + st
-                    + "\n变焦模式 " + (ratioMode ? "ZOOM_RATIO" : "CROP_REGION");
-            PmToast.showCenter(this, "相机诊断（点按可关闭）", diag, 12000);
+                    + "×" + (rootF == null ? 0 : rootF.getHeight()), 3000);
             {
                 int pw = picSize.getWidth(), ph = picSize.getHeight();
                 boolean vPort = rootF == null || rootF.getHeight() >= rootF.getWidth();
@@ -611,39 +578,39 @@ public class CameraActivity extends Activity {
      * 方形被裁成竖屏取景，等于白白放大一倍——这就是取景比成片“放大”的根因。
      */
     private Size choosePreview(Size[] ps, Size pic) {
-        // 预览目标比例对齐传感器有效阵列（本机 4096x3072 = 4:3），而不是成片比例。
-        // 方形 3072x3072 会把阵列一条边裁掉 25%，造成约 1.33 倍的视野放大。
-        double target;
-        if (activeArray != null && activeArray.width() > 0 && activeArray.height() > 0) {
-            target = (double) Math.min(activeArray.width(), activeArray.height())
-                    / (double) Math.max(activeArray.width(), activeArray.height());
-        } else {
-            target = (double) Math.min(pic.getWidth(), pic.getHeight())
-                    / (double) Math.max(pic.getWidth(), pic.getHeight());
-        }
+        int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
+        int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
+        boolean wantPortrait = vh >= vw;
+        double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
+                / (double) Math.max(pic.getWidth(), pic.getHeight());
+        double target = wantPortrait ? picAspect : 1.0 / picAspect;
 
         Size best = null;
         double bestScore = Double.MAX_VALUE;
         Size fallback = null;
         long fallbackArea = -1;
         for (Size s : ps) {
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
             int mx = Math.max(s.getWidth(), s.getHeight());
             int mn = Math.min(s.getWidth(), s.getHeight());
             if (mx > 1920 || mn < 720) continue;
             long area = (long) s.getWidth() * s.getHeight();
             if (area > fallbackArea) { fallbackArea = area; fallback = s; }
-            double a = (double) mn / (double) mx;
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            // 比例差为主，面积大为辅（都取对数，量纲一致）
             double score = Math.abs(Math.log(a / target)) * 8.0 - Math.log(mx) * 0.05;
             if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best != null) return best;
         if (fallback != null) return fallback;
-
+        // 实在没有可用的小尺寸，再退到不设上限里最接近比例的
         Size any = ps[0];
         double anyScore = Double.MAX_VALUE;
         for (Size s : ps) {
-            double a = (double) Math.min(s.getWidth(), s.getHeight())
-                    / (double) Math.max(s.getWidth(), s.getHeight());
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
+            double a = (double) s.getWidth() / (double) s.getHeight();
             double score = Math.abs(Math.log(a / target));
             if (score < anyScore) { anyScore = score; any = s; }
         }
@@ -702,13 +669,7 @@ public class CameraActivity extends Activity {
                 Rect crop = cropFor(zoom);
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
-            session.setRepeatingRequest(b.build(), new CameraCaptureSession.CaptureCallback() {
-                @Override
-                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req,
-                                               android.hardware.camera2.TotalCaptureResult result) {
-                    recordCaptureDiag("preview", result);
-                }
-            }, bg);
+            session.setRepeatingRequest(b.build(), null, bg);
             applyTransform();
         } catch (Exception ignored) { }
     }
@@ -776,8 +737,6 @@ public class CameraActivity extends Activity {
         float k = swap
                 ? Math.max(tvW / bh, tvH / bw)
                 : Math.max(tvW / bw, tvH / bh);
-        // 只做显示层等比缩小，补偿实测约 1.33 倍的预览视野差；不碰选流、旋转与成片裁切
-        k *= 0.756f;
         float cx = tvW / 2f, cy = tvH / 2f;
         Matrix m = new Matrix();
         m.setScale(bw / tvW, bh / tvH, cx, cy);
@@ -818,13 +777,7 @@ public class CameraActivity extends Activity {
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
             b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
-            session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
-                @Override
-                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req,
-                                               android.hardware.camera2.TotalCaptureResult result) {
-                    recordCaptureDiag("still", result);
-                }
-            }, bg);
+            session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
             bg.postDelayed(() -> {
                 if (taking) {
                     taking = false;

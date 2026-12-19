@@ -20,9 +20,9 @@ public class Backup {
 
     private static final String PREFS = "pm";
 
-    /** 不进备份：WebDAV 密码、一次性标记、拍摄临时态、本机相机校准 */
+    /** 不进备份：一次性标记、拍摄临时态、本机相机校准（WebDAV 地址/账号/密码随备份一起带走） */
     private static final String[] SKIP = {
-            "dav_pass", "pending_del", "pending_shoot_at", "cap_path",
+            "pending_del", "pending_shoot_at", "cap_path",
             "asked_all_files", "cam_rot2"
     };
 
@@ -230,7 +230,7 @@ public class Backup {
             if (g.exists()) nGroups = new JSONArray(readAllStr(new File(root, "groups.json"))).length();
         } catch (Exception ignored) { }
 
-        // 数据替换成功后，才回写设置（dav_pass 等在 SKIP 里，保持本机原值）
+        // 数据替换成功后，才回写设置（含 WebDAV 地址/账号/密码）
         File st = new File(tmp, "settings.json");
         int nSet = st.exists() ? applySettings(ctx, st) : 0;
         deleteTree(tmp);

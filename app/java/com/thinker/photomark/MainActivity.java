@@ -373,7 +373,7 @@ public class MainActivity extends Activity {
         card.setBackground(round(Theme.CARD, dp(14), dp(1), Theme.STROKE));
         card.setPadding(0, dp(6), 0, dp(6));
 
-        String[] items = {"清空数据", "导出备份", "恢复备份", "系统设置"};
+        String[] items = {"清空数据", "导出数据", "恢复数据", "系统设置"};
         int[] icons = {Icons.TRASH, Icons.UPLOAD, Icons.DOWNLOAD, Icons.GEAR};
         for (int i = 0; i < items.length; i++) {
             final int idx = i;
@@ -447,7 +447,7 @@ public class MainActivity extends Activity {
 
     private void doRestore() {
         PmDialog.of(this).danger()
-                .msg("会用备份覆盖 App 内现有的照片、工程与分组，相册 Pictures/PhotoMark 里的成品不受影响。")
+                .msg("会用这份数据覆盖 App 内现有的分组、照片与工程、颜色与各项设置（含 WebDAV），相册 Pictures/PhotoMark 里的成品不受影响。")
                 .ok("确定", () -> {
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -931,7 +931,7 @@ public class MainActivity extends Activity {
         } else if (req == 301 && res == RESULT_OK && data != null) {
             try {
                 Backup.export(this, data.getData());
-                toast("备份已导出");
+                toast("数据已导出");
             } catch (Exception e) { toast("导出失败：" + e.getMessage()); }
         } else if (req == 302 && res == RESULT_OK && data != null) {
             final Uri src = data.getData();

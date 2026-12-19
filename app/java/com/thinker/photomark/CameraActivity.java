@@ -69,7 +69,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private int devRotation = 0;
     /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
     private int previewDeg = 0;
-    private int shotDeg = 0;
+    private float shotAspect = FRAME_ASPECT;
     private int pendingRot = 0;
     private long pendingSince = 0;
     private android.hardware.SensorManager sensorMgr;
@@ -534,7 +534,11 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private void shoot() {
         if (taking || !bound || imageCapture == null) return;
         taking = true;
-        shotDeg = previewDeg;
+        try {
+            imageCapture.setTargetRotation(devRotation);
+        } catch (Throwable ignored) { }
+        // 横着拿手机拍 -> 成片按横向比例裁，进编辑页就是横的
+        shotAspect = (devRotation == 1 || devRotation == 3) ? (1f / FRAME_ASPECT) : FRAME_ASPECT;
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");
@@ -572,7 +576,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private void finishShot(File f) {
         // CameraX 已写入正确方向的 EXIF；这里按取景框比例兜底裁一刀，清掉 EXIF
-        if (f != null && f.exists() && f.length() > 0) rotateFile(f, shotDeg, FRAME_ASPECT);
+        if (f != null && f.exists() && f.length() > 0) rotateFile(f, 0, shotAspect);
         final boolean ok = f != null && f.exists() && f.length() > 0;
         taking = false;
         if (!ok) {

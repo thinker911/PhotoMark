@@ -571,48 +571,24 @@ public class CameraActivity extends Activity {
 
     /** 预览尺寸：取“和照片同一长宽比”的一档 —— 只有这样取景里才是照片的完整画面，上下不丢 */
     /**
-     * 预览尺寸：优先「比例最接近成片、且不超过 1920」的那个，面积作为次要条件。
-     * 之前比例对不上时会退到「最大面积」，结果挑了 3072×3072 的方形缓冲，
-     * 方形被裁成竖屏取景，等于白白放大一倍——这就是取景比成片“放大”的根因。
+     * 预览尺寸：按「长宽比最接近成片」选，长边 ≤1920，面积作次要权重。
+     * 之前限定必须是竖图，结果只剩 3072×3072 这种方形缓冲可选——
+     * 方形被裁成竖屏取景，等于白放大一倍，所以取景看着比成片大一圈。
      */
     private Size choosePreview(Size[] ps, Size pic) {
-        int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
-        int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
-        boolean wantPortrait = vh >= vw;
         double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
                 / (double) Math.max(pic.getWidth(), pic.getHeight());
-        double target = wantPortrait ? picAspect : 1.0 / picAspect;
-
         Size best = null;
         double bestScore = Double.MAX_VALUE;
-        Size fallback = null;
-        long fallbackArea = -1;
         for (Size s : ps) {
-            boolean sPortrait = s.getHeight() >= s.getWidth();
-            if (sPortrait != wantPortrait) continue;
             int mx = Math.max(s.getWidth(), s.getHeight());
             int mn = Math.min(s.getWidth(), s.getHeight());
             if (mx > 1920 || mn < 720) continue;
-            long area = (long) s.getWidth() * s.getHeight();
-            if (area > fallbackArea) { fallbackArea = area; fallback = s; }
-            double a = (double) s.getWidth() / (double) s.getHeight();
-            // 比例差为主，面积大为辅（都取对数，量纲一致）
-            double score = Math.abs(Math.log(a / target)) * 8.0 - Math.log(mx) * 0.05;
+            double a = (double) mn / (double) mx;
+            double score = Math.abs(Math.log(a / picAspect)) * 8.0 - Math.log(mx) * 0.05;
             if (score < bestScore) { bestScore = score; best = s; }
         }
-        if (best != null) return best;
-        if (fallback != null) return fallback;
-        // 实在没有可用的小尺寸，再退到不设上限里最接近比例的
-        Size any = ps[0];
-        double anyScore = Double.MAX_VALUE;
-        for (Size s : ps) {
-            boolean sPortrait = s.getHeight() >= s.getWidth();
-            if (sPortrait != wantPortrait) continue;
-            double a = (double) s.getWidth() / (double) s.getHeight();
-            double score = Math.abs(Math.log(a / target));
-            if (score < anyScore) { anyScore = score; any = s; }
-        }
-        return any;
+        return best == null ? ps[0] : best;
     }
 
     private Size choosePic(Size[] sizes) {
@@ -687,9 +663,16 @@ public class CameraActivity extends Activity {
      * 横持时补 ±90°，再叠加用户手动微调。
      */
     private int effectiveRot() {
-        int g = deviceDeg == 180 ? 0 : deviceDeg;   // 倒着拿保持不颠倒
-        int r = facing == CameraCharacteristics.LENS_FACING_FRONT ? (360 - g) % 360 : g;
-        return (r + rotDeg) % 360;
+        if (previewSize == null || rootF == null || rootF.getWidth() == 0) return rotDeg;
+        float bw = previewSize.getWidth(), bh = previewSize.getHeight();
+        boolean viewPortrait = rootF.getHeight() >= rootF.getWidth();
+        boolean bufLandscape = bw > bh * 1.02f;      // 方形/竖图都按正的算，不补角
+        int base = 0;
+        if (bufLandscape && viewPortrait) base = 90;
+        else if (!bufLandscape && !viewPortrait) base = 270;
+        int g = deviceDeg == 180 ? 0 : deviceDeg;    // 倒着拿保持不颠倒
+        int grav = facing == CameraCharacteristics.LENS_FACING_FRONT ? (360 - g) % 360 : g;
+        return (base + grav + rotDeg) % 360;
     }
 
     private void applyTransform() {

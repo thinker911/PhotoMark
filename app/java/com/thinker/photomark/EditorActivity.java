@@ -29,6 +29,9 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private float stroke = 0.006f;
     private int toolIdx = 0;
     private boolean hadAnnos = false;    // 进来时工程里本来就有标注
+    private static final int TRASH_ON = 0xFFD02A2A;    // 有标注：深红
+    private static final int TRASH_OFF = 0xFF7A4A4A;   // 没标注：灰红
+    private boolean trashOn;             // 删除键当前是否为“深红可点”态
     private boolean fresh;               // 刚拍/刚导入，还没在 App 或相册里出现过
     private boolean annoFileExisted;     // 进来时就有标注工程文件（存过档＝App 里的老照片）
 
@@ -161,7 +164,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         bar.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
         trashIv = new ImageView(this);
-        trashIv.setImageBitmap(Icons.make(this, Icons.TRASH, 0xFFFF5D5D, dp(24)));
+        trashIv.setImageBitmap(Icons.make(this, Icons.TRASH, TRASH_OFF, dp(24)));
         trashIv.setPadding(dp(10), dp(10), dp(10), dp(10));
         trashIv.setOnClickListener(v -> {
             // 删除只用于清除标注，绝不删 App 里的照片
@@ -583,6 +586,12 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         trashIv.setAlpha(canTrash ? 1f : 0.3f);
         trashIv.setEnabled(canTrash);
         trashIv.setClickable(canTrash);
+        // 有标注＝深红可点，没标注＝淡掉
+        if (trashOn != canTrash) {
+            trashOn = canTrash;
+            trashIv.setImageBitmap(Icons.make(this, Icons.TRASH,
+                    canTrash ? TRASH_ON : TRASH_OFF, dp(24)));
+        }
     }
 
     private void save() {

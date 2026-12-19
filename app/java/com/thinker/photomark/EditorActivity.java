@@ -657,12 +657,13 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     public void onRequestValue(final Anno target) {
         final PmDialog[] holder = new PmDialog[1];
         holder[0] = PmDialog.of(this)
-                .input(target.value == null ? "0" : target.value, "请输入数值，如 120")
+                .input(target.value == null ? "" : target.value, "请输入数值，如 120")
                 .ok("确定", () -> {
                     String v = holder[0].editView == null ? "" : holder[0].editView.getText().toString().trim();
                     view.pushUndo();
                     target.value = v;
                     view.invalidate();
+                    syncButtons();
                 })
                 .cancel("取消", null);
         holder[0].show();
@@ -698,6 +699,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                         target.text = s;
                     }
                     view.invalidate();
+                    syncButtons();      // 新建标注后删除键要立刻变深红
                 })
                 .cancel("取消", null);
         holder[0].show();

@@ -578,31 +578,40 @@ public class CameraActivity extends Activity {
      * 方形被裁成竖屏取景，等于白白放大一倍——这就是取景比成片“放大”的根因。
      */
     private Size choosePreview(Size[] ps, Size pic) {
-        // 预览流按「成片比例」挑，而不是按取景框比例：两种流比例不同，各自裁完的视野就对不上
+        int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
+        int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
+        boolean wantPortrait = vh >= vw;
         double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
                 / (double) Math.max(pic.getWidth(), pic.getHeight());
+        double target = wantPortrait ? picAspect : 1.0 / picAspect;
+
         Size best = null;
         double bestScore = Double.MAX_VALUE;
         Size fallback = null;
         long fallbackArea = -1;
         for (Size s : ps) {
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
             int mx = Math.max(s.getWidth(), s.getHeight());
             int mn = Math.min(s.getWidth(), s.getHeight());
             if (mx > 1920 || mn < 720) continue;
             long area = (long) s.getWidth() * s.getHeight();
             if (area > fallbackArea) { fallbackArea = area; fallback = s; }
-            double a = (double) mn / (double) mx;
-            double score = Math.abs(Math.log(a / picAspect)) * 8.0 - Math.log(mx) * 0.05;
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            // 比例差为主，面积大为辅（都取对数，量纲一致）
+            double score = Math.abs(Math.log(a / target)) * 8.0 - Math.log(mx) * 0.05;
             if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best != null) return best;
         if (fallback != null) return fallback;
+        // 实在没有可用的小尺寸，再退到不设上限里最接近比例的
         Size any = ps[0];
         double anyScore = Double.MAX_VALUE;
         for (Size s : ps) {
-            double a = (double) Math.min(s.getWidth(), s.getHeight())
-                    / (double) Math.max(s.getWidth(), s.getHeight());
-            double score = Math.abs(Math.log(a / picAspect));
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            double score = Math.abs(Math.log(a / target));
             if (score < anyScore) { anyScore = score; any = s; }
         }
         return any;
@@ -725,10 +734,9 @@ public class CameraActivity extends Activity {
         // ① 先抵消默认拉伸（让画面回到缓冲的真实比例）② 旋转 ③ 统一倍率等比铺满
         // 每一步都绕视图中心，顺序错了就会像上一版那样被拉成一条横带
         boolean swap = (rot % 180) != 0;
-        // 整幅显示：取较小的倍率让整块画面都装进取景框，多余处留黑边，绝不裁切
         float k = swap
-                ? Math.min(tvW / bh, tvH / bw)
-                : Math.min(tvW / bw, tvH / bh);
+                ? Math.max(tvW / bh, tvH / bw)
+                : Math.max(tvW / bw, tvH / bh);
         float cx = tvW / 2f, cy = tvH / 2f;
         Matrix m = new Matrix();
         m.setScale(bw / tvW, bh / tvH, cx, cy);
@@ -756,8 +764,8 @@ public class CameraActivity extends Activity {
             b.set(CaptureRequest.FLASH_MODE, flashOn
                     ? CameraCharacteristics.FLASH_MODE_SINGLE
                     : CameraCharacteristics.FLASH_MODE_OFF);
-            // 成片不再裁切：出相机原生整幅。0 表示 rotateFile 只转正、不裁
-            shotAspect = 0f;
+            // 成片比例直接取定死的取景框常量，不再读布局瞬间的宽高（那会飘出 1:2 vs 1:1.85）
+            shotAspect = FRAME_ASPECT;
             if (ratioMode) {
                 b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
             } else {

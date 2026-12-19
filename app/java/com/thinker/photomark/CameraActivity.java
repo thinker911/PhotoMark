@@ -68,6 +68,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
     private int devRotation = 0;
     private int pendingRot = 0;
+    private int pendingRot2 = -1;
+    private float frameAspect = FRAME_ASPECT;
+    private float shotAspect = FRAME_ASPECT;
     private long pendingSince = 0;
     private android.hardware.SensorManager sensorMgr;
     private android.hardware.Sensor accelSensor;
@@ -275,12 +278,21 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int topH = topBar == null ? 0 : topBar.getHeight();
         int marginB = dp(4);
         int maxH = vh - topH - marginB;
-        int w = vw;
-        int h = Math.round(vw / FRAME_ASPECT);
-        if (h > maxH) {
+        int w, h;
+        if (vw > vh) {
+            // 横屏：铺满可用区域，不留黑边；成片按同一比例裁
+            w = vw;
             h = maxH;
-            w = Math.round(h * FRAME_ASPECT);
+        } else {
+            // 竖屏：保持原样（1:1.851，贴底）
+            w = vw;
+            h = Math.round(vw / FRAME_ASPECT);
+            if (h > maxH) {
+                h = maxH;
+                w = Math.round(h * FRAME_ASPECT);
+            }
         }
+        frameAspect = (float) w / (float) Math.max(1, h);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
         lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = marginB;
@@ -459,7 +471,11 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     /** 预览与成片同一目标方向：跟随屏幕 + 手动旋转叠加 */
     private void applyTargetRotation() {
-        int target = (devRotation + (manualRot / 90)) % 4;
+        int base = devRotation;
+        try {
+            base = getWindowManager().getDefaultDisplay().getRotation();
+        } catch (Throwable ignored) { }
+        int target = (base + (manualRot / 90)) % 4;
         if (preview != null) preview.setTargetRotation(target);
         if (imageCapture != null) imageCapture.setTargetRotation(target);
     }
@@ -482,11 +498,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                     }
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (r != pendingRot) {
+                        if (pendingSince == 0) pendingSince = now;
                         pendingRot = r;
                         pendingSince = now;
-                    } else if (r != devRotation && now - pendingSince > 300) {
-                        devRotation = r;
-                        applyTargetRotation();
+                    } else if (r != pendingRot2 && now - pendingSince > 300) {
+                        pendingRot2 = r;
+                        applyScreenOrientation(r);
                     }
                 }
                 @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
@@ -494,9 +511,22 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         } catch (Throwable ignored) { }
     }
 
+    /** 按重力结果强制窗口朝横/竖，固定朝向不受系统旋转锁影响 */
+    private void applyScreenOrientation(int r) {
+        int req;
+        if (r == 1) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        else if (r == 3) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+        else if (r == 2) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+        else req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        try {
+            if (getRequestedOrientation() != req) setRequestedOrientation(req);
+        } catch (Throwable ignored) { }
+    }
+
     private void shoot() {
         if (taking || !bound || imageCapture == null) return;
         taking = true;
+        shotAspect = frameAspect;
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");
@@ -534,7 +564,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private void finishShot(File f) {
         // CameraX 已写入正确方向的 EXIF；这里按取景框比例兜底裁一刀，清掉 EXIF
-        if (f != null && f.exists() && f.length() > 0) rotateFile(f, 0, FRAME_ASPECT);
+        if (f != null && f.exists() && f.length() > 0) rotateFile(f, 0, shotAspect);
         final boolean ok = f != null && f.exists() && f.length() > 0;
         taking = false;
         if (!ok) {

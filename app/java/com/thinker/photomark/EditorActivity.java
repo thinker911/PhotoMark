@@ -41,6 +41,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             0xFFFF8A3D, 0xFFFFC93C, 0xFF7CF59B, 0xFF2ED3B7,
             0xFF4C8DFF, 0xFFA78BFA, 0xFFFF7AB6, 0xFF8A97A3};
     private int defLine = 0xFF0C0F14, defText = 0xFF0C0F14, defBg = 0xFFFFFFFF;
+    // 纯文字（无框）默认：红框 + 白底 + 红字
+    private int defLineU = 0xFFFF5D5D, defTextU = 0xFFFF5D5D, defBgU = 0xFFFFFFFF;
     /** 每种标注各自记一份“最后用过的颜色”，下次新建自动用它 */
     private final java.util.HashMap<Integer, Integer> toolColor = new java.util.HashMap<>();
 
@@ -84,6 +86,11 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         defLine = sp.getInt("def_line", defLine);
         defText = sp.getInt("def_text", defText);
         defBg = sp.getInt("def_bg", defBg);
+        defLineU = sp.getInt("def_lineu", defLineU);
+        defTextU = sp.getInt("def_textu", defTextU);
+        defBgU = sp.getInt("def_bgu", defBgU);
+        defLineU = sp.getInt("def_lineu", defLineU);
+        defBgU = sp.getInt("def_bgu", defBgU);
         loadToolColors();
         String id = getIntent().getStringExtra("id");
         for (Store.Photo p : Store.photos()) if (p.id.equals(id)) photo = p;
@@ -348,7 +355,37 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         card.setBackground(round(0xFF161B22, dp(18), dp(1), 0x1AFFFFFF));
 
         final boolean[] pushed = {false};
-        if (textMode) {
+        final boolean unboxedText = sel != null ? (sel.type == Anno.TEXT && !sel.box)
+                : (TOOL_TYPES[toolIdx] == Anno.TEXT && !TOOL_BOX[toolIdx]);
+        if (unboxedText) {
+            final Anno tgt = sel != null && sel.type == Anno.TEXT ? sel : null;
+            addColorRow(card, "边框",
+                    tgt != null ? tgt.lineColor : defLineU, c -> {
+                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        defLineU = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_lineu", c).apply();
+                        view.textLine = c;
+                        if (tgt != null) { tgt.lineColor = c; view.invalidate(); }
+                    });
+            addColorRow(card, "文字",
+                    tgt != null ? tgt.textCol() : defText, c -> {
+                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        defText = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_text", c).apply();
+                        rememberColor(Anno.TEXT, c);
+                        view.textColor = c;
+                        colorDot.setBackground(dot(c));
+                        if (tgt != null) { tgt.textColor = c; view.invalidate(); }
+                    });
+            addColorRow(card, "背景",
+                    tgt != null ? tgt.bg() : defBgU, c -> {
+                        if (!pushed[0] && tgt != null) { view.pushUndo(); pushed[0] = true; }
+                        defBgU = c;
+                        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_bgu", c).apply();
+                        view.textBg = c;
+                        if (tgt != null) { tgt.bgColor = c; view.invalidate(); }
+                    });
+        } else if (textMode) {
             // 文字/文字标注只用文字颜色一行，箭头与边框、底色不再单独提供
             final Anno tgt = sel != null && sel.type == Anno.TEXT ? sel : null;
             addColorRow(card, "文字",
@@ -474,9 +511,9 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         view.color = color;
         view.stroke = stroke;
         // 无框「文字」默认白字，带框「文字标注」用设定三色
-        view.textLine = TOOL_BOX[idx] ? defLine : 0xFFF2F6F9;
+        view.textLine = TOOL_BOX[idx] ? defLine : defLineU;
         view.textColor = colorOf(Anno.TEXT);
-        view.textBg = defBg;
+        view.textBg = TOOL_BOX[idx] ? defBg : defBgU;
         getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("tool", idx).apply();
         if (colorDot != null) colorDot.setBackground(dot(colorOf(TOOL_TYPES[idx])));
         toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], 0xFF38C6F4, dp(22)));
@@ -610,9 +647,9 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                                 target.textColor = defText;
                                 target.bgColor = defBg;
                             } else {
-                                target.lineColor = 0xFFF2F6F9;
-                                target.textColor = 0xFFF2F6F9;
-                                target.bgColor = 0x00000001;
+                                target.lineColor = defLineU;
+                                target.textColor = defTextU;
+                                target.bgColor = defBgU;
                             }
                         }
                         view.pushUndo();

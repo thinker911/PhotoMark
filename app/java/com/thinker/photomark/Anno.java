@@ -62,6 +62,12 @@ public class Anno {
     public int textCol() { return textColor != 0 ? textColor : color; }
     public int bg() { return bgColor != 0 ? bgColor : 0xE60C0F14; }
 
+    /** 是否真的画底色（0 未设置、1 透明 都不画） */
+    public boolean hasBg() { return bgColor != 0 && bgColor != 1; }
+
+    /** 是否画边框（未设置过边框色就不画） */
+    public boolean hasLine() { return lineColor != 0; }
+
     public JSONObject toJson() {
         try {
             JSONObject o = new JSONObject();
@@ -479,6 +485,18 @@ public class Anno {
             f.setColor(bg());
             roundRectArc(c, r, rad, f);
             roundRectArc(c, r, rad, s);
+        } else {
+            // 无框文字：可单独加底色 / 边框，都贴着文字本身
+            RectF br = new RectF(r.left + size * 0.52f, r.top + size * 0.16f,
+                    r.right - size * 0.52f, r.bottom - size * 0.16f);
+            float brRad = Math.max(4f, size * 0.34f);
+            if (hasBg()) {
+                Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+                f.setStyle(Paint.Style.FILL);
+                f.setColor(bg());
+                roundRectArc(c, br, brRad, f);
+            }
+            if (hasLine()) roundRectArc(c, br, brRad, s);
         }
 
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);

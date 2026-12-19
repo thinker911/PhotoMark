@@ -64,7 +64,17 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private boolean flashOn = false;
-    private int manualRot = 0;          // 旋转按钮手动叠加的角度（0/90/180/270）
+    private int manualRot = 0;
+    // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
+    private int devRotation = 0;
+    /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
+    private int previewDeg = 0;
+    private int shotDeg = 0;
+    private int pendingRot = 0;
+    private long pendingSince = 0;
+    private android.hardware.SensorManager sensorMgr;
+    private android.hardware.Sensor accelSensor;
+    private android.hardware.SensorEventListener accelListener;          // 旋转按钮手动叠加的角度（0/90/180/270）
     private float zoomRatio = 1f;
     private float minZoom = 1f;
     private float maxZoom = 1f;
@@ -164,7 +174,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
         rot.setOnClickListener(v -> {
             manualRot = (manualRot + 90) % 360;
-            applyTargetRotation();
+            applyPreviewRotation();
             PmToast.show(this, "预览旋转 " + manualRot + "°");
         });
         LinearLayout.LayoutParams rotp = new LinearLayout.LayoutParams(
@@ -241,6 +251,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
         setContentView(root);
 
+        setupOrientationSensor();
+
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
             public boolean onScale(ScaleGestureDetector d) {
@@ -272,16 +284,20 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             h = maxH;
             w = Math.round(h * FRAME_ASPECT);
         }
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.bottomMargin = marginB;
-        lp.topMargin = topH;
+        // 画面转过 90° 时，外层尺寸互换但中心点不变，所以看到的位置/大小和不转时一模一样
+        boolean swap = (previewDeg % 180) != 0;
+        int lw = swap ? h : w;
+        int lh = swap ? w : h;
+        int centerY = vh - marginB - h / 2;
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(lw, lh);
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = centerY - lh / 2;
         previewView.setLayoutParams(lp);
         if (frameView != null) {
-            FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(w, h);
-            fp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            fp.bottomMargin = marginB;
-            fp.topMargin = topH;
+            FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(lw, lh);
+            fp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            fp.topMargin = centerY - lh / 2;
             frameView.setLayoutParams(fp);
         }
     }
@@ -368,7 +384,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
             camera = provider.bindToLifecycle(this, selector, preview, imageCapture);
             bound = true;
-            applyTargetRotation();
+            applyPreviewRotation();
 
             camera.getCameraInfo().getZoomState().observe(this, this::onZoomState);
             buildZoomChips();
@@ -449,19 +465,60 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     }
 
     /** 预览与成片同一目标方向：跟随屏幕 + 手动旋转叠加 */
-    private void applyTargetRotation() {
-        int base = 0;
+    /**
+     * 界面控件一律不动，只把预览画面转正：
+     * 手指把手机逆时针转 90°（+x 轴朝上）时，画面要逆时针纠正 90°，即顺时针转 270°。
+     */
+    private void applyPreviewRotation() {
+        int base = devRotation;                       // 0/1/2/3
+        int deg;
+        if (base == 1) deg = 270;
+        else if (base == 3) deg = 90;
+        else if (base == 2) deg = 180;
+        else deg = 0;
+        deg = (deg + manualRot) % 360;
+        previewDeg = deg;
         try {
-            base = getWindowManager().getDefaultDisplay().getRotation();
-        } catch (Exception ignored) { }
-        int target = (base + (manualRot / 90)) % 4;   // base 已是 Surface.ROTATION_*：0/1/2/3
-        if (preview != null) preview.setTargetRotation(target);
-        if (imageCapture != null) imageCapture.setTargetRotation(target);
+            if (previewView != null) previewView.setRotation(deg);
+            if (frameView != null) frameView.setRotation(deg);
+        } catch (Throwable ignored) { }
+        layoutFrame();
+    }
+
+    /** 用重力方向判断手机真实朝向：窗口锁竖屏，方向只能自己算 */
+    private void setupOrientationSensor() {
+        try {
+            sensorMgr = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            if (sensorMgr == null) return;
+            accelSensor = sensorMgr.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+            accelListener = new android.hardware.SensorEventListener() {
+                @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+                    float x = e.values[0], y = e.values[1];
+                    int r;
+                    if (Math.abs(x) > Math.abs(y)) {
+                        // 横屏：设备 +x 轴朝上 => 逆时针转了 90°（ROTATION_90）
+                        r = x > 0 ? 1 : 3;
+                    } else {
+                        r = y > 0 ? 0 : 2;
+                    }
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (r != pendingRot) {
+                        pendingRot = r;
+                        pendingSince = now;
+                    } else if (r != devRotation && now - pendingSince > 300) {
+                        devRotation = r;
+                        applyPreviewRotation();
+                    }
+                }
+                @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+            };
+        } catch (Throwable ignored) { }
     }
 
     private void shoot() {
         if (taking || !bound || imageCapture == null) return;
         taking = true;
+        shotDeg = previewDeg;
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");
@@ -499,7 +556,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private void finishShot(File f) {
         // CameraX 已写入正确方向的 EXIF；这里按取景框比例兜底裁一刀，清掉 EXIF
-        if (f != null && f.exists() && f.length() > 0) rotateFile(f, 0, FRAME_ASPECT);
+        if (f != null && f.exists() && f.length() > 0) rotateFile(f, shotDeg, FRAME_ASPECT);
         final boolean ok = f != null && f.exists() && f.length() > 0;
         taking = false;
         if (!ok) {
@@ -579,7 +636,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (previewView != null) {
             previewView.postDelayed(() -> {
                 layoutFrame();
-                applyTargetRotation();
+                applyPreviewRotation();
                 buildZoomChips();
             }, 120);
         }
@@ -589,6 +646,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     protected void onResume() {
         super.onResume();
         lifecycleRegistry.setCurrentState(Lifecycle.State.RESUMED);
+        try {
+            if (sensorMgr != null && accelListener != null && accelSensor != null) {
+                sensorMgr.registerListener(accelListener, accelSensor,
+                        android.hardware.SensorManager.SENSOR_DELAY_UI);
+            }
+        } catch (Throwable ignored) { }
         if (provider == null && previewView != null
                 && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             previewView.post(this::startCamera);
@@ -606,6 +669,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     @Override
     protected void onPause() {
         super.onPause();
+        try {
+            if (sensorMgr != null && accelListener != null) sensorMgr.unregisterListener(accelListener);
+        } catch (Throwable ignored) { }
         if (lifecycleRegistry.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.setCurrentState(Lifecycle.State.STARTED);
         }

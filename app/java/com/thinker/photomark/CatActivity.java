@@ -213,7 +213,9 @@ public class CatActivity extends Activity {
         for (Row r : rows) {
             if (r.slot >= order.size()) continue;
             String full = order.get(r.slot).name;
-            r.name.setText(full.length() > 12 ? full.substring(0, 12) + "…" : full);
+            // 不再按 12 个字硬截断：交给布局自适应到铅笔图标前，放不下才省略
+            r.name.setText(full);
+            r.name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             if (r.cb != null) {
                 boolean on = checked.contains(order.get(r.slot).id);
                 GradientDrawable cir = new GradientDrawable();

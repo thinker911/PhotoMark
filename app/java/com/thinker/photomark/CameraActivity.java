@@ -68,7 +68,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private int manualRot = 0;
     // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
     private int devRotation = 0;
-    private android.view.OrientationEventListener orientListener;
     /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
     private int previewDeg = 0;
     private float shotAspect = FRAME_ASPECT;
@@ -509,11 +508,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int base = devRotation;                    // 0/1/2/3，由加速度计重力分量算出
         int manual = (manualRot / 90) % 4;
         // 加速度计的 r 与画面需反向补偿：r=1 要转 -90°(270)，r=3 要转 +90°
-        int deg = (base % 2) * 180;
+        int deg = ((4 - base) % 4) * 90;
+        // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
+        if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
-        // 标记的图标/胶囊：只在横屏时绕原中心转 90°；竖屏必须回正
-        boolean land = (base == 1 || base == 3);
-        uiDeg = ((land ? deg + 90 : deg) + manualRot) % 360;
+        // 标记的图标/胶囊：绕原中心再转 90°，横屏时显示为横向；可再用「旋转」微调
+        uiDeg = (deg + 90 + manualRot) % 360;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览
@@ -526,23 +526,32 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         layoutFrame();
     }
 
-    /** 用系统方向监听器判断真实朝向（自带滤波，回竖屏也能跟上） */
+    /** 用重力方向判断手机真实朝向：窗口锁竖屏，方向只能自己算 */
     private void setupOrientationSensor() {
         try {
-            orientListener = new android.view.OrientationEventListener(this,
-                    android.hardware.SensorManager.SENSOR_DELAY_UI) {
-                @Override public void onOrientationChanged(int o) {
-                    if (o == ORIENTATION_UNKNOWN) return;
+            sensorMgr = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            if (sensorMgr == null) return;
+            accelSensor = sensorMgr.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+            accelListener = new android.hardware.SensorEventListener() {
+                @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+                    float x = e.values[0], y = e.values[1];
                     int r;
-                    if (o >= 45 && o < 135) r = 3;
-                    else if (o >= 135 && o < 225) r = 2;
-                    else if (o >= 225 && o < 315) r = 1;
-                    else r = 0;
-                    if (r != devRotation) {
+                    if (Math.abs(x) > Math.abs(y)) {
+                        // 横屏：设备 +x 轴朝上 => 逆时针转了 90°（ROTATION_90）
+                        r = x > 0 ? 1 : 3;
+                    } else {
+                        r = y > 0 ? 0 : 2;
+                    }
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (r != pendingRot) {
+                        pendingRot = r;
+                        pendingSince = now;
+                    } else if (r != devRotation && now - pendingSince > 300) {
                         devRotation = r;
                         applyPreviewRotation();
                     }
                 }
+                @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
             };
         } catch (Throwable ignored) { }
     }
@@ -683,10 +692,10 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         super.onResume();
         lifecycleRegistry.setCurrentState(Lifecycle.State.RESUMED);
         try {
-            if (orientListener != null && !orientListener.canDetectOrientation()) {
-                orientListener = null;
+            if (sensorMgr != null && accelListener != null && accelSensor != null) {
+                sensorMgr.registerListener(accelListener, accelSensor,
+                        android.hardware.SensorManager.SENSOR_DELAY_UI);
             }
-            if (orientListener != null) orientListener.enable();
         } catch (Throwable ignored) { }
         if (provider == null && previewView != null
                 && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -706,7 +715,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     protected void onPause() {
         super.onPause();
         try {
-            if (orientListener != null) orientListener.disable();
+            if (sensorMgr != null && accelListener != null) sensorMgr.unregisterListener(accelListener);
         } catch (Throwable ignored) { }
         if (lifecycleRegistry.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.setCurrentState(Lifecycle.State.STARTED);

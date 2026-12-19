@@ -115,6 +115,10 @@ CHANGELOG.md                逐版更新记录
 
 内置相机的取景、对焦、变焦、成片全部由 **[CameraX](https://developer.android.com/media/camera/camerax)** 提供。多设备兼容、横竖屏旋转、闪光灯这些容易踩坑的地方，都是它兜住的——没有 CameraX，这个 App 的内置相机部分基本做不出来。感谢 Android 相机团队与 CameraX 的开源维护者。
 
+## 许可证
+
+[MIT](LICENSE) © Thinker。可以自由使用、修改、二次分发（含商用），保留版权声明即可；不提供任何担保。
+
 ## 说明
 
 个人自用工具，按自己的使用习惯一路改出来的。有问题欢迎提 Issue，但不保证响应速度。

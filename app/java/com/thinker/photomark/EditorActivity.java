@@ -41,6 +41,28 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             0xFFFF8A3D, 0xFFFFC93C, 0xFF7CF59B, 0xFF2ED3B7,
             0xFF4C8DFF, 0xFFA78BFA, 0xFFFF7AB6, 0xFF8A97A3};
     private int defLine = 0xFF0C0F14, defText = 0xFF0C0F14, defBg = 0xFFFFFFFF;
+    /** 每种标注各自记一份“最后用过的颜色”，下次新建自动用它 */
+    private final java.util.HashMap<Integer, Integer> toolColor = new java.util.HashMap<>();
+
+    private int colorOf(int type) {
+        Integer c = toolColor.get(type);
+        if (c != null) return c;
+        return type == Anno.TEXT ? defText : 0xFF38C6F4;
+    }
+
+    private void rememberColor(int type, int c) {
+        toolColor.put(type, c);
+        getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("color_" + type, c).apply();
+    }
+
+    private void loadToolColors() {
+        android.content.SharedPreferences sp = getSharedPreferences("pm", MODE_PRIVATE);
+        for (int t : new int[]{Anno.ARROW, Anno.DIM, Anno.RECT, Anno.CIRCLE,
+                Anno.TEXT, Anno.PEN, Anno.MOSAIC}) {
+            int def = t == Anno.TEXT ? defText : 0xFF38C6F4;
+            toolColor.put(t, sp.getInt("color_" + t, def));
+        }
+    }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -62,6 +84,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         defLine = sp.getInt("def_line", defLine);
         defText = sp.getInt("def_text", defText);
         defBg = sp.getInt("def_bg", defBg);
+        loadToolColors();
         String id = getIntent().getStringExtra("id");
         for (Store.Photo p : Store.photos()) if (p.id.equals(id)) photo = p;
         if (photo == null) { finish(); return; }
@@ -333,15 +356,17 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                         if (!pushed[0]) { view.pushUndo(); pushed[0] = true; }
                         defText = c;
                         getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("def_text", c).apply();
+                        rememberColor(Anno.TEXT, c);
                         view.textColor = c;
                         colorDot.setBackground(dot(c));
                         if (tgt != null) { tgt.textColor = c; view.invalidate(); }
                         applyTextColor(1, c);
                     });
         } else {
+            final int tType = sel != null && sel.type != Anno.TEXT ? sel.type : TOOL_TYPES[toolIdx];
             addColorRow(card, "", sel != null && sel.type != Anno.TEXT ? sel.color : color, c -> {
                 color = c;
-                getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("color", c).apply();
+                rememberColor(tType, c);
                 view.color = color;
                 colorDot.setBackground(dot(color));
                 if (sel != null && sel.type != Anno.TEXT) {
@@ -442,16 +467,17 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
     private void selectTool(int idx, boolean toast) {
         toolIdx = idx;
+        color = colorOf(TOOL_TYPES[idx]);
         view.tool = TOOL_TYPES[idx];
         view.boxTool = TOOL_BOX[idx];
         view.color = color;
         view.stroke = stroke;
         // 无框「文字」默认白字，带框「文字标注」用设定三色
         view.textLine = TOOL_BOX[idx] ? defLine : 0xFFF2F6F9;
-        view.textColor = TOOL_BOX[idx] ? defText : 0xFFF2F6F9;
+        view.textColor = colorOf(Anno.TEXT);
         view.textBg = defBg;
         getSharedPreferences("pm", MODE_PRIVATE).edit().putInt("tool", idx).apply();
-        if (colorDot != null) colorDot.setBackground(dot(TOOL_TYPES[idx] == Anno.TEXT ? defBg : color));
+        if (colorDot != null) colorDot.setBackground(dot(colorOf(TOOL_TYPES[idx])));
         toolIcon.setImageBitmap(Icons.make(this, TOOL_ICONS[idx], 0xFF38C6F4, dp(22)));
         if (toast) PmToast.show(this, TOOL_NAMES[idx]);
     }
@@ -476,7 +502,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         Anno sel = view.selected();
         int c;
         if (sel != null) c = sel.type == Anno.TEXT ? sel.textCol() : sel.color;
-        else c = TOOL_TYPES[toolIdx] == Anno.TEXT ? defText : color;
+        else c = colorOf(TOOL_TYPES[toolIdx]);
         colorDot.setBackground(dot(c));
     }
 

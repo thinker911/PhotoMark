@@ -24,24 +24,18 @@ public class Export {
         return new int[]{88, 2560};
     }
 
-    /** 首页批量导出：优先用编辑保存过的成品（带标注），没保存过就按标注现渲染一版 */
+    /** 首页批量导出：一律按当前档位从原片+标注重新渲染，保证尺寸跟设置一致 */
     public static void exportFinal(Context ctx, Store.Photo p) throws Exception {
         int[] t = tierQuality(ctx);
-        File done = new File(ctx.getFilesDir(), "pm/export/" + p.id + ".jpg");
-        Bitmap b;
-        if (done.exists() && done.length() > 0) {
-            b = Store.decodeSampled(done, t[1]);
-        } else {
-            Bitmap base = Store.decodeSampled(p.file(), t[1]);
-            if (base == null) throw new Exception("读不出图片");
-            AnnoView v = new AnnoView(ctx);
-            v.setBitmap(base);
-            try {
-                if (p.anno().exists()) v.setAnnos(Anno.listFromJson(Store.readAll(p.anno())));
-            } catch (Exception ignored) { }
-            b = v.render(base.getWidth(), base.getHeight());
-        }
-        if (b == null) throw new Exception("读不出图片");
+        Bitmap base = Store.decodeSampled(p.file(), t[1]);
+        if (base == null) throw new Exception("读不出图片");
+        AnnoView v = new AnnoView(ctx);
+        v.setBitmap(base);
+        try {
+            if (p.anno().exists()) v.setAnnos(Anno.listFromJson(Store.readAll(p.anno())));
+        } catch (Exception ignored) { }
+        Bitmap b = v.render(base.getWidth(), base.getHeight());
+        if (b == null) throw new Exception("渲染失败");
         save(ctx, b, "PM_" + p.id + ".jpg", t[0]);
     }
 

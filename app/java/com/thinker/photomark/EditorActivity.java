@@ -29,6 +29,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private float stroke = 0.006f;
     private int toolIdx = 0;
     private boolean hadAnnos = false;    // 进来时工程里本来就有标注
+    private boolean fresh;               // 刚拍/刚导入，还没在 App 或相册里出现过
     private boolean annoFileExisted;     // 进来时就有标注工程文件（存过档＝App 里的老照片）
 
     private static final int[] TOOL_ICONS = {Icons.T_TEXTBOX, Icons.T_ARROW, Icons.T_DIM,
@@ -93,6 +94,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         defLineU = sp.getInt("def_lineu", defLineU);
         defBgU = sp.getInt("def_bgu", defBgU);
         loadToolColors();
+        fresh = getIntent().getBooleanExtra("fresh", false);
         String id = getIntent().getStringExtra("id");
         for (Store.Photo p : Store.photos()) if (p.id.equals(id)) photo = p;
         if (photo == null) { finish(); return; }
@@ -138,7 +140,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
         bar.setBackgroundColor(0xFF0C0F14);
 
-        bar.addView(iconBtn(Icons.BACK, 0xFFF2F6F9, this::cancelOrExit));
+        if (fresh) bar.addView(iconBtn(Icons.X, 0xFFFF5D5D, this::cancelOrExit));
+        else bar.addView(iconBtn(Icons.BACK, 0xFFF2F6F9, this::cancelOrExit));
 
         ImageView u = new ImageView(this);
         u.setImageBitmap(Icons.make(this, Icons.UNDO, 0xFFF2F6F9, dp(24)));
@@ -161,18 +164,18 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         trashIv.setImageBitmap(Icons.make(this, Icons.TRASH, 0xFFFF5D5D, dp(24)));
         trashIv.setPadding(dp(10), dp(10), dp(10), dp(10));
         trashIv.setOnClickListener(v -> {
+            // 删除只用于清除标注，绝不删 App 里的照片
             if (view.selected() != null) {
                 view.deleteSelected();
                 syncButtons();
-            } else if (canDiscard()) {
-                discard();          // 一条标注都没有 → 这张不保存，整体丢弃
-            } else {
-                PmDialog.of(this).danger()
-                        .msg("将清空本图所有标注，此操作可用撤销恢复。")
-                        .ok("确定", () -> { view.clearAll(); syncButtons(); })
-                        .cancel("取消", null)
-                        .show();
+                return;
             }
+            if (view.annos().isEmpty()) return;      // 没标注＝不可点
+            PmDialog.of(this).danger()
+                    .msg("将清空本图所有标注，此操作可用撤销恢复。")
+                    .ok("确定", () -> { view.clearAll(); syncButtons(); })
+                    .cancel("取消", null)
+                    .show();
         });
         bar.addView(trashIv);
 
@@ -514,13 +517,16 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
     private void discard() {
         Store.deletePhoto(photo);
-        PmToast.show(this, "没有标注，已丢弃（未保存）");
+        PmToast.show(this, "已取消，未保存");
         finish();
     }
 
-    /** 左上角返回＝取消：没标注就直接丢弃，有标注就保留原图退出 */
+    /**
+     * 新建照片（拍照/导入）：红叉＝取消，App 与相册都不留。
+     * 已有项目照片：直接返回，不写标注、不导相册，照片仍留在 App 里。
+     */
     private void cancelOrExit() {
-        if (canDiscard()) discard();
+        if (fresh) discard();
         else finish();
     }
 
@@ -573,11 +579,10 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         syncColorDot();
         undoIv.setAlpha(view.canUndo() ? 1f : 0.3f);
         redoIv.setAlpha(view.canRedo() ? 1f : 0.3f);
-        if (view.selected() != null && view.annos().contains(view.selected())) {
-            trashIv.setAlpha(1f);
-        } else {
-            trashIv.setAlpha(view.annos().isEmpty() ? 0.35f : 1f);
-        }
+        boolean canTrash = view.selected() != null || !view.annos().isEmpty();
+        trashIv.setAlpha(canTrash ? 1f : 0.3f);
+        trashIv.setEnabled(canTrash);
+        trashIv.setClickable(canTrash);
     }
 
     private void save() {

@@ -531,7 +531,7 @@ public class MainActivity extends Activity {
             final String fe = err;
             runOnUiThread(() -> {
                 if (fp == null) { PmToast.show(this, "导入失败：" + fe); return; }
-                openEditor(fp);
+                openEditor(fp, true);
                 reload();
             });
         }).start();
@@ -683,7 +683,7 @@ public class MainActivity extends Activity {
                 gettingShotDone();
                 if (fp == null) { PmToast.show(this, "导入失败：" + fe); return; }
                 requestDeleteOriginal();
-                openEditor(fp);
+                openEditor(fp, true);
                 reload();
             });
         }).start();
@@ -884,7 +884,7 @@ public class MainActivity extends Activity {
                     try {
                         Store.Photo p = Store.addPhoto(cf, filter.startsWith("__") ? "" : filter);
                         cf.delete();
-                        openEditor(p);
+                        openEditor(p, true);
                         reload();
                         return;
                     } catch (Exception e) {
@@ -908,7 +908,7 @@ public class MainActivity extends Activity {
                 }
                 Store.Photo p = Store.addPhoto(tmp, filter.startsWith("__") ? "" : filter);
                 Store.loadThumb(p, Store.THUMB_SIDE);
-                openEditor(p);
+                openEditor(p, true);
             } catch (Exception e) { toast("导入失败：" + e.getMessage()); }
         } else if (req == 301 && res == RESULT_OK && data != null) {
             try {
@@ -973,9 +973,13 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void openEditor(Store.Photo p) {
+    private void openEditor(Store.Photo p) { openEditor(p, false); }
+
+    /** fresh=true：刚拍/刚导入进来的，还没在任何地方存过 */
+    private void openEditor(Store.Photo p, boolean fresh) {
         Intent i = new Intent(this, EditorActivity.class);
         i.putExtra("id", p.id);
+        i.putExtra("fresh", fresh);
         startActivity(i);
     }
 

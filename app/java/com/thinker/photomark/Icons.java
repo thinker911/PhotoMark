@@ -264,12 +264,23 @@ public class Icons {
                 cv.drawLine(19 * u, 19.5f * u, 19 * u, 15.6f * u, p);
                 break;
             case REFRESH: {
-                RectF arcR = new RectF(4.5f * u, 5.2f * u, 17.5f * u, 18.2f * u);
+                // 圆环 + 箭头：箭头两条边从圆弧终点按切线方向张开，确保贴在圆的端点上
+                float cx = 12f * u, cy = 12f * u, rr = 6.4f * u;
+                float a0 = 22f, a1 = 330f;
+                RectF arcR = new RectF(cx - rr, cy - rr, cx + rr, cy + rr);
                 Path rp = new Path();
-                rp.addArc(arcR, 210, 300);
+                rp.addArc(arcR, a0, a1 - a0);
                 cv.drawPath(rp, p);
-                cv.drawLine(14.6f * u, 4.2f * u, 17.4f * u, 6.6f * u, p);
-                cv.drawLine(17.4f * u, 6.6f * u, 14.6f * u, 8.6f * u, p);
+                double th = Math.toRadians(a1);
+                float ex = cx + rr * (float) Math.cos(th);
+                float ey = cy + rr * (float) Math.sin(th);
+                double tan = Math.atan2(Math.cos(th), -Math.sin(th));  // 顺时针切向
+                float L = 3.4f * u;
+                for (int k = -1; k <= 1; k += 2) {
+                    double ang = tan + Math.PI + k * Math.toRadians(34);
+                    cv.drawLine(ex, ey, ex + L * (float) Math.cos(ang),
+                            ey + L * (float) Math.sin(ang), p);
+                }
                 break;
             }
             case X:

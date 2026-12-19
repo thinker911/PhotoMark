@@ -234,8 +234,25 @@ public class Anno {
             if (box && tipX >= 0) out.add(new PointF(tipX * w, tipY * h));
             return out;
         }
+        if (type == ARROW || type == DIM) {
+            float off = handleGap(w, h) * 0.8f;
+            float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
+            float dx = bx - ax, dy = by - ay;
+            float len = (float) Math.hypot(dx, dy);
+            float ux = len < 1f ? 0.707f : dx / len, uy = len < 1f ? 0.707f : dy / len;
+            float m = Math.min(w, h) * 0.02f + 6f;
+            float x1p = clampPx(ax - ux * off, m, w - m), y1p = clampPx(ay - uy * off, m, h - m);
+            float x2p = clampPx(bx + ux * off, m, w - m), y2p = clampPx(by + uy * off, m, h - m);
+            out.add(new PointF(x1p, y1p));
+            out.add(new PointF(x2p, y2p));
+            return out;
+        }
         out.add(sizeHandle(w, h));
         return out;
+    }
+
+    private static float clampPx(float v, float lo, float hi) {
+        return hi < lo ? (lo + hi) / 2f : Math.max(lo, Math.min(hi, v));
     }
 
     /** 唯一的大小控制点：放在标注外侧（远离标注），按住拉动即改大小 */
@@ -268,6 +285,13 @@ public class Anno {
         hx = Math.max(m, Math.min(w - m, hx));
         hy = Math.max(m, Math.min(h - m, hy));
         return new PointF(hx, hy);
+    }
+
+    /** 拖起点（箭头/尺寸线的另一端） */
+    public void setStartTo(float nx, float ny) {
+        if (type != ARROW && type != DIM) return;
+        x1 = Math.max(0f, Math.min(1f, nx));
+        y1 = Math.max(0f, Math.min(1f, ny));
     }
 
     /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动 */

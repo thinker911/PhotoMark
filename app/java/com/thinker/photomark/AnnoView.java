@@ -40,6 +40,7 @@ public class AnnoView extends View {
     private boolean moving;       // 拖动整体
     private int handleIdx = -1;   // 正在拖的控制点
     private float handleX2, handleY2;   // 拖大小前的终点（归一化），按下时记一份
+    private float handleX1, handleY1;   // 拖起点前的位置
     private boolean movedFar;     // 本次手势是否超过阈值
     private boolean hitTextBody;  // 按下位置是否落在文字框本体上（连线/箭头不算）
     private boolean wasSelected;  // 按下时这个标注本来就已选中（再点一次才改文字）
@@ -272,6 +273,8 @@ public class AnnoView extends View {
                         handleIdx = hi;
                         handleX2 = selected.x2;
                         handleY2 = selected.y2;
+                        handleX1 = selected.x1;
+                        handleY1 = selected.y1;
                         if (selected.type == Anno.TEXT) {
                             scaleStart = selected.scale;
                             RectF br = selected.bounds(r.width(), r.height());
@@ -344,6 +347,10 @@ public class AnnoView extends View {
                         selected.scale = Math.max(0.4f, Math.min(4.5f, scaleStart * d / distStart));
                     } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, y - rr.top, rr.width(), rr.height());
+                    } else if ((selected.type == Anno.ARROW || selected.type == Anno.DIM)
+                            && handleIdx == 0) {
+                        selected.setStartTo(handleX1 + (x - downRawX) / rr.width(),
+                                handleY1 + (y - downRawY) / rr.height());
                     } else {
                         // 单个大小点：按位移改终点，起点/对角保持不动
                         selected.setSizeTo(handleX2 + (x - downRawX) / rr.width(),

@@ -183,6 +183,17 @@ public class Anno {
         }
         float pad = Math.max(r.width(), r.height()) * 0.08f + dp(18);
         if (type == DIM && labelRect(w, h).contains(px, py)) return true;
+        RectF wide = new RectF(r);
+        wide.inset(-dp(16), -dp(16));            // 整体外扩一圈，手指不必压在像素上
+        if (wide.contains(px, py)) return true;
+        if (type == ARROW || type == DIM) {
+            // 线身两侧给足容差（斜线尤其容易点空）
+            if (nearLineTol(px, py, w, h, dp(46))) return true;
+        }
+        if (type == PEN) {
+            if (nearLineTol(px, py, w, h, dp(40))) return true;
+            if (path != null && nearPath(px, py, w, h, dp(36))) return true;
+        }
         return r.contains(px, py) || (r.width() < dp(28) && nearLine(px, py, w, h));
     }
 
@@ -212,6 +223,21 @@ public class Anno {
         float t = ((px - ax) * dx + (py - ay) * dy) / len2;
         t = Math.max(0, Math.min(1, t));
         return (float) Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    }
+
+    private boolean nearLineTol(float px, float py, float w, float h, float tol) {
+        float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
+        return distToSeg(px, py, ax, ay, bx, by) < tol;
+    }
+
+    /** 画笔：任意一段笔画离手指够近就算选中 */
+    private boolean nearPath(float px, float py, float w, float h, float tol) {
+        if (path == null || path.size() < 2) return false;
+        for (int i = 1; i < path.size(); i++) {
+            PointF a = path.get(i - 1), b = path.get(i);
+            if (distToSeg(px, py, a.x * w, a.y * h, b.x * w, b.y * h) < tol) return true;
+        }
+        return false;
     }
 
     private boolean nearLine(float px, float py, float w, float h) {
@@ -297,11 +323,22 @@ public class Anno {
             if (len < 1f) { hx = bx + off; hy = by + off; }
             else { hx = bx + dx / len * off; hy = by + dy / len * off; }
         } else {
-            float cx = (ax + bx) / 2f, cy = (ay + by) / 2f;
-            float dx = bx - cx, dy = by - cy;
-            float len = (float) Math.hypot(dx, dy);
-            if (len < 1f) { hx = bx + off; hy = by + off; }
-            else { hx = bx + dx / len * off; hy = by + dy / len * off; }
+            // 矩形/圆形：大小点放在框的斜对角外侧；贴边自动换到另一个斜对角（与文字一致）
+            RectF r = bounds(w, h);
+            float g = off * 0.72f, mg = 12f;
+            float[][] cand = {
+                    {r.right + g, r.bottom + g},   // 右下
+                    {r.left - g, r.top - g},       // 左上
+                    {r.left - g, r.bottom + g},    // 左下
+                    {r.right + g, r.top - g},      // 右上
+            };
+            for (float[] q : cand) {
+                if (q[0] >= mg && q[0] <= w - mg && q[1] >= mg && q[1] <= h - mg) {
+                    return new PointF(q[0], q[1]);
+                }
+            }
+            return new PointF(Math.max(mg, Math.min(w - mg, r.right + g)),
+                    Math.max(mg, Math.min(h - mg, r.bottom + g)));
         }
         float m = Math.min(w, h) * 0.02f + 6f;
         hx = Math.max(m, Math.min(w - m, hx));

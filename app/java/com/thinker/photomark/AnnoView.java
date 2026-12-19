@@ -225,8 +225,8 @@ public class AnnoView extends View {
         float m = rr + dpx(2);
         float w = r.width(), h = r.height();
         float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
-        if (selected != null && selected.type == Anno.TEXT) {
-            // 文字：红叉放斜角外侧，避开大小点所在的那个斜角
+        if (selected != null && selected.type != Anno.ARROW && selected.type != Anno.DIM) {
+            // 矩形/圆形/文字：红叉放斜角外侧，避开大小点所在的那个斜角（箭头与尺寸线仍走下面的规则）
             PointF hp = null;
             List<PointF> hh = selected.handles(w, h);
             if (!hh.isEmpty()) hp = hh.get(0);

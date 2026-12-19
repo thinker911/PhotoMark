@@ -108,9 +108,15 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             android.view.Window win = getWindow();
             win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            win.setStatusBarColor(0xFF070A0D);   // 与顶栏底色一致，别露出一条纯黑
+            win.setStatusBarColor(0xFF000000);   // 与顶栏底色一致，别露出一条纯黑
             // 全屏主题下状态栏那块其实是窗口底色，所以窗口底色也要一起改，否则仍是纯黑
-            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF070A0D));
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF000000));
+            win.setNavigationBarColor(0xFF000000);          // 底部导航条也全黑，上下一致
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                android.view.View dv0 = win.getDecorView();
+                dv0.setSystemUiVisibility(dv0.getSystemUiVisibility()
+                        & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
             android.view.View dv = getWindow().getDecorView();
             dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         } catch (Exception ignored) { }
@@ -151,7 +157,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         rootF = root;
         root.setClipChildren(false);
         root.setClipToPadding(false);
-        root.setBackgroundColor(0xFF070A0D);
+        root.setBackgroundColor(0xFF000000);
 
         // 预览：官方 PreviewView，FILL_CENTER 裁剪填满取景框，不拉伸
         previewView = new PreviewView(this);

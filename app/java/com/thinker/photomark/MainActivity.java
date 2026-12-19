@@ -1470,15 +1470,39 @@ public class MainActivity extends Activity {
         String[] names = new String[gs.size() + 1];
         names[0] = "未分组";
         for (int i = 0; i < gs.size(); i++) names[i + 1] = gs.get(i).name;
-        PmDialog.of(this).choices(names, -1, w -> {
-            String gid = w == 0 ? "" : gs.get(w - 1).id;
-            List<Store.Photo> all = Store.photos();
-            for (Store.Photo p : all) if (selected.contains(p.id)) p.groupId = gid;
-            Store.savePhotos(all);
-            selected.clear();
-            selectBar.setVisibility(View.GONE);
-            reload();
-        }).show();
+        PmDialog.of(this)
+                .header("＋ 新建分组", this::newGroupThenMove)
+                .choicesCenter()
+                .choices(names, -1, w -> {
+                    String gid = w == 0 ? "" : gs.get(w - 1).id;
+                    assignSelected(gid);
+                }).show();
+    }
+
+    /** 把当前选中的照片塞进指定分组并收起选择态 */
+    private void assignSelected(String gid) {
+        List<Store.Photo> all = Store.photos();
+        for (Store.Photo p : all) if (selected.contains(p.id)) p.groupId = gid;
+        Store.savePhotos(all);
+        selected.clear();
+        selectBar.setVisibility(View.GONE);
+        reload();
+    }
+
+    /** 弹窗里直接新建分组，建完即把选中的照片放进去 */
+    private void newGroupThenMove() {
+        final PmDialog[] h = new PmDialog[1];
+        h[0] = PmDialog.of(this).input("", "分组名，最多 30 字").ok("确定", () -> {
+            String v = h[0].editView == null ? "" : h[0].editView.getText().toString().trim();
+            if (v.isEmpty()) { toast("名称不能为空"); return; }
+            if (v.length() > 30) v = v.substring(0, 30);
+            for (Store.Group g : Store.groups())
+                if (g.name.equals(v)) { toast("已有同名分组"); return; }
+            Store.Group g = Store.addGroup(v);
+            if (g != null) assignSelected(g.id);
+            else reload();
+        }).cancel("取消", null);
+        h[0].show();
     }
 
     private void exportSelected() {

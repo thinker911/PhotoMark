@@ -190,7 +190,9 @@ public class CatActivity extends Activity {
             name.setOnClickListener(v -> PmToast.show(this, order.get(r.slot).name));
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            nlp.rightMargin = dp(12);          // 名字和铅笔图标之间留 12dp，不贴着
+            // 铅笔图标本身左右各 10dp 内边距，这里再补 2dp，让"文字→铅笔"的间距
+            // 等于右侧"垃圾桶→卡片边"的间距（卡片内边距 8 + 图标内边距 4 = 12dp）
+            nlp.rightMargin = dp(2);
             row.addView(name, nlp);
             r.name = name;
 

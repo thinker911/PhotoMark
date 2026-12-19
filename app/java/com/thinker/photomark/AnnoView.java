@@ -220,6 +220,11 @@ public class AnnoView extends View {
         float m = rr + dpx(2);
         float w = r.width(), h = r.height();
         float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
+        if (selected != null && selected.type == Anno.TEXT) {
+            // 文字：红叉挪到右上角外侧，给上方的大小点让位
+            float tx = b.right + gap * 0.62f, ty = b.top - gap * 0.62f;
+            if (tx + rr <= w && ty - rr >= 0) return new PointF(tx, ty);
+        }
         // 1) 框上方（标注外面）
         if (b.top - gap - rr >= 0)
             return new PointF(clamp(b.centerX(), m, w - m), b.top - gap);

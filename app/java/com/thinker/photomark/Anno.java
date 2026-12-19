@@ -501,22 +501,23 @@ public class Anno {
         float l = Math.min(x1, x2) * w, t = Math.min(y1, y2) * h;
         float r = Math.max(x1, x2) * w, b = Math.max(y1, y2) * h;
         if (r - l < 4 || b - t < 4) return;
-        // 更密集：短边约切 100 格（原来 42 格）
-        float base = Math.max(5f, Math.min(w, h) / 100f);
+        // 块更大：短边约 60 格（上一版 100 格偏碎）
+        float base = Math.max(7f, Math.min(w, h) / 60f);
         Paint p = new Paint();
         p.setFilterBitmap(false);
         int srcW = src.getWidth(), srcH = src.getHeight();
         int gy = 0;
         for (float y = t; y < b; y += base) {
+            int rh = mix(0, gy);
+            // 每行整体横向错位，看起来更乱
+            float rowShift = (((rh >> 4) & 7) - 3.5f) / 3.5f * base * 0.7f;
             int gx = 0;
             for (float x = l; x < r; ) {
                 int hs = mix(gx, gy);
-                // 每格宽高都带随机抖动 0.7~1.5 倍，块大小不再整齐
-                float cw = Math.min(r - x, base * (0.7f + (hs & 7) * 0.11f));
-                float ch = Math.min(b - y, base * (0.7f + ((hs >> 3) & 7) * 0.11f));
-                // 取样点随机偏移，颜色错乱
-                float jx = (((hs >> 6) & 7) - 3.5f) / 3.5f * base * 0.45f;
-                float jy = (((hs >> 9) & 7) - 3.5f) / 3.5f * base * 0.45f;
+                float cw = Math.min(r - x, base * (0.6f + (hs & 7) * 0.17f));
+                float ch = Math.min(b - y, base * (0.6f + ((hs >> 3) & 7) * 0.17f));
+                float jx = (((hs >> 6) & 7) - 3.5f) / 3.5f * base * 0.6f + rowShift;
+                float jy = (((hs >> 9) & 7) - 3.5f) / 3.5f * base * 0.6f;
                 int px = (int) ((x + cw / 2f + jx) / w * srcW);
                 int py = (int) ((y + ch / 2f + jy) / h * srcH);
                 px = Math.max(0, Math.min(srcW - 1, px));

@@ -69,6 +69,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private int devRotation = 0;
     /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
     private int previewDeg = 0;
+    /** 文字/胶囊/提示条的角度：横着拿手机时单独补 90°，让文字横向可读 */
+    private int uiDeg = 0;
+    private int textRotationDeg = 0;
     private int shotDeg = 0;
     private int pendingRot = 0;
     private long pendingSince = 0;
@@ -445,7 +448,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 g.setStroke(Math.max(1, dp(1)), 0x1AFFFFFF);
             }
             t.setBackground(g);
-            t.setRotation(previewDeg);
+            t.setRotation(textRotationDeg);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
             clp.gravity = Gravity.CENTER;
@@ -481,22 +484,27 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         deg = (deg + manualRot) % 360;
         previewDeg = deg;
+        // 横屏时文字另加 90°，文字才是横向的（画面已经正了，文字还得单独跟重力走）
+        uiDeg = (base == 1 || base == 3) ? (deg + 90) % 360 : deg;
+        // 文字/胶囊用独立角度：预览画面已被 CameraX 自己转正，文字要按手机朝向单独转
+        int textDeg = (base == 1) ? 270 : (base == 3) ? 90 : (base == 2) ? 180 : 0;
+        textRotationDeg = textDeg;
         try {
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
             // 顶栏文字与倍率胶囊同步转 90°，横着拿手机时文字是横的（位置不动）
             if (topBar != null) {
-                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(deg);
+                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(textDeg);
             }
             if (zoomRow != null) {
                 for (int i = 0; i < zoomRow.getChildCount(); i++) {
                     android.view.View chip = zoomRow.getChildAt(i);
                     if (chip instanceof android.view.ViewGroup && ((android.view.ViewGroup) chip).getChildCount() > 0) {
-                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(deg);
+                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(textDeg);
                     }
                 }
             }
-            PmToast.rotation = deg;
+            PmToast.rotation = textDeg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }

@@ -220,13 +220,13 @@ public class SettingsActivity extends Activity {
         // ── 存储占用
         LinearLayout c4 = PmUi.card(this);
         c4.addView(PmUi.title(this, "存储占用"));
-        final TextView usedVal = new TextView(this);
-        usedVal.setText("计算中…");
-        usedVal.setTextSize(22);
+        LinearLayout usedRow = PmUi.row(this, "占用", "计算中…", false);
+        usedRow.setPadding(0, dp(12), 0, 0);
+        final TextView usedVal = PmUi.valueOf(usedRow);
+        usedVal.setTextSize(18);
         usedVal.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         usedVal.setTextColor(0xFFF2F6F9);
-        usedVal.setPadding(0, dp(10), 0, 0);
-        c4.addView(usedVal);
+        c4.addView(usedRow);
         TextView usedSub = new TextView(this);
         usedSub.setText("本机已占用：原片、标注工程、导出图合计");
         usedSub.setTextSize(13);

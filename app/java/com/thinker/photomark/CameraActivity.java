@@ -441,11 +441,11 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             float cx = ox + 12 * s, cy = oy + 12 * s;
 
             // 3/4 圆：缺口在右上
-            float r = 8.7f * s;
-            p.setStrokeWidth(1.15f * s);
+            float r = 10.0f * s;
+            p.setStrokeWidth(1.5f * s);
             android.graphics.RectF o = new android.graphics.RectF(cx - r, cy - r, cx + r, cy + r);
             c.drawArc(o, 48, 264, false, p);
-            head(c, cx, cy, 312, r, s, 1.9f, 1.35f);
+            head(c, cx, cy, 312, s * 9.6f, s, 3.0f, 2.2f);
 
             // 相机：9.0 x 7.0，细线
             p.setStrokeWidth(0.95f * s);

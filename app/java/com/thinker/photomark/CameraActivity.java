@@ -55,6 +55,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private PreviewView previewView;
     private View frameView;
     private LinearLayout topBar, bottomBar, zoomRow;
+    private final java.util.List<View> spinViews = new java.util.ArrayList<>();
+    private final java.util.HashMap<View, int[]> spinSize = new java.util.HashMap<>();
     private TextView flashBtn;
 
     private ProcessCameraProvider provider;
@@ -159,6 +161,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         TextView cancel = pill("取消", 0xFFF2F6F9, 0x66000000);
         cancel.setOnClickListener(v -> { setResult(RESULT_CANCELED); finish(); });
         top.addView(cancel);
+        spin(cancel);
 
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
@@ -173,6 +176,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             }
         });
         top.addView(flashBtn);
+        spin(flashBtn);
 
         TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
         rot.setOnClickListener(v -> {
@@ -184,6 +188,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rotp.leftMargin = dp(8);
         top.addView(rot, rotp);
+        spin(rot);
 
         TextView flip = pill("切换", 0xFFF2F6F9, 0x66000000);
         flip.setOnClickListener(v -> {
@@ -196,6 +201,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.leftMargin = dp(8);
         top.addView(flip, flp);
+        spin(flip);
 
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -305,6 +311,33 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             fp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             fp.topMargin = centerY - lh / 2;
             frameView.setLayoutParams(fp);
+        }
+    }
+
+    /** 登记一个「原地旋转」控件：位置不动，只按朝向把内容转一下 */
+    private void spin(View v) {
+        if (v == null || spinSize.containsKey(v)) return;
+        int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        v.measure(spec, spec);
+        spinSize.put(v, new int[]{v.getMeasuredWidth(), v.getMeasuredHeight()});
+        spinViews.add(v);
+    }
+
+    /** 每个胶囊就地绕自身中心旋转；转 90/270 时外框宽高互换，保证不被裁、不变形 */
+    private void applySpin() {
+        boolean sw = (uiDeg % 180) != 0;
+        for (View v : spinViews) {
+            int[] sz = spinSize.get(v);
+            if (sz == null || v.getLayoutParams() == null) continue;
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            int nw = sw ? sz[1] : sz[0];
+            int nh = sw ? sz[0] : sz[1];
+            if (lp.width != nw || lp.height != nh) {
+                lp.width = nw;
+                lp.height = nh;
+                v.setLayoutParams(lp);
+            }
+            v.setRotation(uiDeg);
         }
     }
 
@@ -421,6 +454,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private void buildZoomChips() {
         if (zoomRow == null) return;
         zoomRow.removeAllViews();
+        spinViews.removeIf(v -> v.getParent() == null);
         float shown = zoomRatio;
         for (float f : zoomPresets) {
             if (f < 1f && !canWide()) continue;
@@ -459,6 +493,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             final float z = f;
             touch.setOnClickListener(v -> setDisplayZoom(z));
             zoomRow.addView(touch);
+            spin(touch);
         }
     }
 
@@ -481,18 +516,20 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int base = devRotation;                    // 0/1/2/3，由加速度计重力分量算出
         int manual = (manualRot / 90) % 4;
         // 加速度计的 r 与画面需反向补偿：r=1 要转 -90°(270)，r=3 要转 +90°
-        int deg = (((4 - base) % 4) * 90 + manualRot) % 360;
+        int deg = ((4 - base) % 4) * 90;
         // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
-        uiDeg = deg;
+        // 文字/胶囊只转自己、不搬位置：角度跟随手机真实朝向
+        uiDeg = (base * 90 + manualRot) % 360;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览
             if (imageCapture != null) imageCapture.setTargetRotation(base);
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
-            PmToast.rotation = deg;
+            PmToast.rotation = uiDeg;
+            applySpin();
         } catch (Throwable ignored) { }
         layoutFrame();
     }

@@ -663,16 +663,11 @@ public class CameraActivity extends Activity {
      * 横持时补 ±90°，再叠加用户手动微调。
      */
     private int effectiveRot() {
-        if (previewSize == null || rootF == null || rootF.getWidth() == 0) return rotDeg;
-        float bw = previewSize.getWidth(), bh = previewSize.getHeight();
-        boolean viewPortrait = rootF.getHeight() >= rootF.getWidth();
-        boolean bufLandscape = bw > bh * 1.02f;      // 方形/竖图都按正的算，不补角
-        int base = 0;
-        if (bufLandscape && viewPortrait) base = 90;
-        else if (!bufLandscape && !viewPortrait) base = 270;
-        int g = deviceDeg == 180 ? 0 : deviceDeg;    // 倒着拿保持不颠倒
+        // 这台机器的缓冲出来就是正的（方形时 0° 正确、横缓冲补 90° 反而歪），
+        // 所以基准角一律 0，只跟手机重力走
+        int g = deviceDeg == 180 ? 0 : deviceDeg;
         int grav = facing == CameraCharacteristics.LENS_FACING_FRONT ? (360 - g) % 360 : g;
-        return (base + grav + rotDeg) % 360;
+        return (grav + rotDeg) % 360;
     }
 
     private void applyTransform() {

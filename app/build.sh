@@ -6,8 +6,8 @@ JAR=$SDK/platforms/android-33/android.jar
 JAVA=/home/user/jdk17/bin/java
 JAVAC=/home/user/jdk17/bin/javac
 KEYTOOL=/home/user/jdk17/bin/keytool
-VER=1.0.93
-VC=94
+VER=1.0.94
+VC=95
 OUT=build
 PKG=com.thinker.photomark
 rm -rf $OUT && mkdir -p $OUT/compiled $OUT/gen $OUT/classes

@@ -23,13 +23,76 @@ public class Icons {
         Bitmap hit = CACHE.get(key);
         if (hit != null && !hit.isRecycled()) return hit;
         Bitmap b = makeRaw(c, type, color, sizePx);
-        if (b != null) CACHE.put(key, b);
+        if (b != null) {
+            b = centerIcon(b);            // 按墨迹外框重新对中，五个顶栏图标同一水平线
+            CACHE.put(key, b);
+        }
         return b;
+    }
+
+    /** 把图标墨迹的几何中心挪到位图中心，避免各图标视觉高低不一 */
+    private static Bitmap centerIcon(Bitmap src) {
+        int s = src.getWidth();
+        int minX = s, minY = s, maxX = -1, maxY = -1;
+        int[] px = new int[s * s];
+        src.getPixels(px, 0, s, 0, 0, s, s);
+        for (int y = 0; y < s; y++) {
+            int row = y * s;
+            for (int x = 0; x < s; x++) {
+                if ((px[row + x] >>> 24) > 6) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < 0) return src;
+        float dx = s / 2f - (minX + maxX + 1) / 2f;
+        float dy = s / 2f - (minY + maxY + 1) / 2f;
+        if (Math.abs(dx) < 0.5f && Math.abs(dy) < 0.5f) return src;
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawBitmap(src, dx, dy, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+        src.recycle();
+        return out;
     }
 
     private static Bitmap makeRaw(Context c, int type, int color, int sizePx) {
         int s = sizePx;
-        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Bitmap tmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Bitmap b = drawIcon(tmp, type, color, s);
+        return center(b);
+    }
+
+    /** 按真实墨迹外框把图标挪到画布正中心，保证一排图标的中心点在同一条水平线上 */
+    private static Bitmap center(Bitmap src) {
+        int s = src.getWidth();
+        int[] px = new int[s * s];
+        src.getPixels(px, 0, s, 0, 0, s, s);
+        int minX = s, minY = s, maxX = -1, maxY = -1;
+        for (int y = 0; y < s; y++) {
+            for (int x = 0; x < s; x++) {
+                if ((px[y * s + x] >>> 24) > 8) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < 0) return src;
+        float dx = (s - 1) / 2f - (minX + maxX) / 2f;
+        float dy = (s - 1) / 2f - (minY + maxY) / 2f;
+        if (Math.abs(dx) < 0.5f && Math.abs(dy) < 0.5f) return src;
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(out);
+        cv.drawBitmap(src, dx, dy, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+        src.recycle();
+        return out;
+    }
+
+    private static Bitmap drawIcon(Bitmap b, int type, int color, int s) {
         Canvas cv = new Canvas(b);
         float u = s / 24f;                     // 以 24 网格设计
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

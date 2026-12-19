@@ -75,8 +75,10 @@ public class CatActivity extends Activity {
     /** 多选图标：常态空心圆，进入多选后描边变天青 */
     private void syncMultiIcon() {
         if (multiIcon == null) return;
+        // 只有「全选」时才用主题色，平时跟标题一样是常规文字色
+        boolean all = multi && !order.isEmpty() && checked.size() >= order.size();
         multiIcon.setImageBitmap(Icons.make(this, Icons.CIRCLE,
-                multi ? Theme.ACCENT : Theme.TEXT, dp(21)));
+                all ? Theme.ACCENT : Theme.TEXT, dp(21)));
     }
 
     private ImageView topIcon(int icon, Runnable r) {
@@ -179,6 +181,7 @@ public class CatActivity extends Activity {
                     bindAll();
                     syncTopDelete();
                     syncAddIcon();
+                    syncMultiIcon();
                     try { r.view.performHapticFeedback(
                             android.view.HapticFeedbackConstants.CLOCK_TICK); } catch (Throwable ignored) { }
                 }

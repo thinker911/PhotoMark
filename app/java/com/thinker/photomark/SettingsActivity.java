@@ -37,6 +37,28 @@ public class SettingsActivity extends Activity {
 
     private int dp(float v) { return PmUi.dp(this, v); }
 
+    /** 递归统计目录占用 */
+    private static long dirSize(File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        File[] list = f.listFiles();
+        if (list == null) return 0;
+        long n = 0;
+        for (File c : list) n += dirSize(c);
+        return n;
+    }
+
+    /** 不到 1G 用 M（保留一位），超过就换 G（保留两位） */
+    private static String humanSize(long bytes) {
+        double mb = bytes / 1024.0 / 1024.0;
+        if (mb < 1024) {
+            return (mb < 10 ? String.format(Locale.US, "%.1f", mb)
+                    : String.format(Locale.US, "%.0f", mb)) + " M";
+        }
+        return String.format(Locale.US, "%.2f", mb / 1024.0) + " G";
+    }
+
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -194,6 +216,33 @@ public class SettingsActivity extends Activity {
         backupBox.setPadding(0, dp(6), 0, 0);
         c3.addView(backupBox);
         box.addView(c3);
+
+        // ── 存储占用
+        LinearLayout c4 = PmUi.card(this);
+        c4.addView(PmUi.title(this, "存储占用"));
+        final TextView usedVal = new TextView(this);
+        usedVal.setText("计算中…");
+        usedVal.setTextSize(22);
+        usedVal.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        usedVal.setTextColor(0xFFF2F6F9);
+        usedVal.setPadding(0, dp(10), 0, 0);
+        c4.addView(usedVal);
+        TextView usedSub = new TextView(this);
+        usedSub.setText("本机已占用：原片、标注工程、导出图合计");
+        usedSub.setTextSize(13);
+        usedSub.setTextColor(0xFF7A8794);
+        usedSub.setPadding(0, dp(4), 0, dp(2));
+        c4.addView(usedSub);
+        box.addView(c4);
+        new Thread(() -> {
+            final long bytes = dirSize(getFilesDir());
+            final int n = Store.photos().size();
+            runOnUiThread(() -> {
+                usedVal.setText(humanSize(bytes));
+                usedSub.setText("本机已占用：" + n + " 张照片，含原图、标注与导出成品"
+                        + "（不含手机相册里的副本）");
+            });
+        }).start();
 
         LinearLayout about = new LinearLayout(this);
         about.setGravity(Gravity.CENTER);

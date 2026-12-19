@@ -162,8 +162,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         top.setClipChildren(false);
         top.setClipToPadding(false);
 
-        TextView cancel = pill("取消", 0xFFF2F6F9, 0x66000000);
+        FrameLayout cancel = iconPill(new XDrawable(0xFFFF5D5D), 20);
         cancel.setOnClickListener(v -> { setResult(RESULT_CANCELED); finish(); });
+        cancel.setContentDescription("取消");
         top.addView(cancel);
         spin(cancel);
 
@@ -205,17 +206,19 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         top.addView(flashBtn);
         spin(flashBtn);
 
-        TextView flip = pill("切换", 0xFFF2F6F9, 0x66000000);
+        FrameLayout flip = iconPill(new SwapDrawable(0xFF38C6F4), 20);
         flip.setOnClickListener(v -> {
             lensFacing = lensFacing == CameraSelector.LENS_FACING_BACK
                     ? CameraSelector.LENS_FACING_FRONT
                     : CameraSelector.LENS_FACING_BACK;
             bindUseCases();
         });
+        flip.setContentDescription("切换摄像头");
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.leftMargin = dp(8);
         top.addView(flip, flp);
+        spin(flip);
         spin(flip);
 
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
@@ -351,6 +354,75 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         }
     }
 
+    /** 纯图标胶囊：深色圆角底 + 居中图标 */
+    private FrameLayout iconPill(android.graphics.drawable.Drawable icon, int sizeDp) {
+        FrameLayout box = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0x66000000);
+        bg.setCornerRadius(dp(14));
+        box.setBackground(bg);
+        box.setPadding(dp(11), dp(8), dp(11), dp(8));
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageDrawable(icon);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp));
+        lp.gravity = Gravity.CENTER;
+        box.addView(iv, lp);
+        return box;
+    }
+
+    /** 24 栅格画布：把坐标换算到控件区域 */
+    private static void grid(android.graphics.Rect b, float[] out) {
+        float s = Math.min(b.width(), b.height()) / 24f;
+        out[0] = b.left + (b.width() - 24 * s) / 2f;
+        out[1] = b.top + (b.height() - 24 * s) / 2f;
+        out[2] = s;
+    }
+
+    /** 红色叉 */
+    static class XDrawable extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        XDrawable(int color) {
+            p.setColor(color);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            float[] g = new float[3];
+            grid(getBounds(), g);
+            float ox = g[0], oy = g[1], s = g[2];
+            p.setStrokeWidth(2.2f * s);
+            c.drawLine(ox + 6 * s, oy + 6 * s, ox + 18 * s, oy + 18 * s, p);
+            c.drawLine(ox + 18 * s, oy + 6 * s, ox + 6 * s, oy + 18 * s, p);
+        }
+        @Override public void setAlpha(int a) { p.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    /** 双向箭头（切换摄像头） */
+    static class SwapDrawable extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        SwapDrawable(int color) {
+            p.setColor(color);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            float[] g = new float[3];
+            grid(getBounds(), g);
+            float ox = g[0], oy = g[1], s = g[2];
+            p.setStrokeWidth(2.2f * s);
+            c.drawLine(ox + 4 * s, oy + 8 * s, ox + 20 * s, oy + 8 * s, p);   // 上线
+            c.drawLine(ox + 15 * s, oy + 3.5f * s, ox + 20 * s, oy + 8 * s, p);
+            c.drawLine(ox + 20 * s, oy + 16 * s, ox + 4 * s, oy + 16 * s, p); // 下线
+            c.drawLine(ox + 9 * s, oy + 11.5f * s, ox + 4 * s, oy + 16 * s, p);
+        }
+        @Override public void setAlpha(int a) { p.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private void applyFlashMode() {
         try {
             if (imageCapture != null) {
@@ -368,10 +440,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             p.setStyle(android.graphics.Paint.Style.FILL);
         }
         @Override public void draw(android.graphics.Canvas c) {
-            android.graphics.Rect b = getBounds();
-            float s = Math.min(b.width(), b.height()) / 24f;
-            float ox = b.left + (b.width() - 24 * s) / 2f;
-            float oy = b.top + (b.height() - 24 * s) / 2f;
+            float[] g = new float[3];
+            grid(getBounds(), g);
+            float ox = g[0], oy = g[1], s = g[2];
             float[][] pts = {{13, 2}, {4, 14}, {11, 14}, {9, 22}, {20, 9}, {13, 9}};
             android.graphics.Path path = new android.graphics.Path();
             path.moveTo(ox + pts[0][0] * s, oy + pts[0][1] * s);

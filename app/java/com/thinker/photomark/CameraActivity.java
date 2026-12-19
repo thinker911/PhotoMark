@@ -479,11 +479,9 @@ public class CameraActivity extends Activity {
 
             picSize = choosePic(js);
             previewSize = choosePreview(ps, picSize);
-            // 临时诊断：打开相机时报一次尺寸，用来核对取景与成片的视场差
-            PmToast.show(this, "预览 " + previewSize.getWidth() + "×" + previewSize.getHeight()
-                    + " · 成片 " + picSize.getWidth() + "×" + picSize.getHeight()
-                    + " · 帧 " + (rootF == null ? 0 : rootF.getWidth())
-                    + "×" + (rootF == null ? 0 : rootF.getHeight()), 3000);
+            android.util.Log.i("PMCAM", "preview=" + previewSize.getWidth() + "x"
+                    + previewSize.getHeight() + " picture=" + picSize.getWidth()
+                    + "x" + picSize.getHeight());
             {
                 int pw = picSize.getWidth(), ph = picSize.getHeight();
                 boolean vPort = rootF == null || rootF.getHeight() >= rootF.getWidth();
@@ -578,39 +576,31 @@ public class CameraActivity extends Activity {
      * 方形被裁成竖屏取景，等于白白放大一倍——这就是取景比成片“放大”的根因。
      */
     private Size choosePreview(Size[] ps, Size pic) {
-        int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
-        int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
-        boolean wantPortrait = vh >= vw;
-        double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
-                / (double) Math.max(pic.getWidth(), pic.getHeight());
-        double target = wantPortrait ? picAspect : 1.0 / picAspect;
-
+        // 目标与最终成片裁剪区域一致：横/竖 = 1.851（竖持时宽/高 = 0.5402）。
+        // 不再强制竖图，也不再优先方形流；矩阵、旋转和成片裁切保持原样。
+        double target = 1.0 / FRAME_ASPECT;
         Size best = null;
         double bestScore = Double.MAX_VALUE;
         Size fallback = null;
         long fallbackArea = -1;
         for (Size s : ps) {
-            boolean sPortrait = s.getHeight() >= s.getWidth();
-            if (sPortrait != wantPortrait) continue;
             int mx = Math.max(s.getWidth(), s.getHeight());
             int mn = Math.min(s.getWidth(), s.getHeight());
             if (mx > 1920 || mn < 720) continue;
             long area = (long) s.getWidth() * s.getHeight();
             if (area > fallbackArea) { fallbackArea = area; fallback = s; }
-            double a = (double) s.getWidth() / (double) s.getHeight();
-            // 比例差为主，面积大为辅（都取对数，量纲一致）
+            double a = (double) mx / (double) mn;
             double score = Math.abs(Math.log(a / target)) * 8.0 - Math.log(mx) * 0.05;
             if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best != null) return best;
         if (fallback != null) return fallback;
-        // 实在没有可用的小尺寸，再退到不设上限里最接近比例的
+
         Size any = ps[0];
         double anyScore = Double.MAX_VALUE;
         for (Size s : ps) {
-            boolean sPortrait = s.getHeight() >= s.getWidth();
-            if (sPortrait != wantPortrait) continue;
-            double a = (double) s.getWidth() / (double) s.getHeight();
+            double a = (double) Math.max(s.getWidth(), s.getHeight())
+                    / (double) Math.min(s.getWidth(), s.getHeight());
             double score = Math.abs(Math.log(a / target));
             if (score < anyScore) { anyScore = score; any = s; }
         }

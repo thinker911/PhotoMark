@@ -508,9 +508,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int base = devRotation;                    // 0/1/2/3，由加速度计重力分量算出
         int manual = (manualRot / 90) % 4;
         // 加速度计的 r 与画面需反向补偿：r=1 要转 -90°(270)，r=3 要转 +90°
-        int deg = ((4 - base) % 4) * 90;
-        // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
-        if (base == 1 || base == 3) deg = (deg + 90) % 360;
+        // 预览只需处理「倒着拿」这一种情况；两个横屏方向都不再转画面（实测转了反而 180°）
+        int deg = (base == 2) ? 180 : 0;
         previewDeg = deg;
         // 横屏：文字/胶囊绕原中心再转 90°（显示为横向）；竖屏：必须回到 0°
         boolean land = (base == 1 || base == 3);

@@ -389,17 +389,27 @@ public class CatActivity extends Activity {
     }
 
     private void confirmDelete(final Store.Group g) {
-        int c0 = 0;
-        for (Store.Photo p : Store.photos()) if (p.groupId.equals(g.id)) c0++;
-        final int cnt = c0;
+        final int cnt = Store.countGroup(g.id);
+        String head = cnt > 0 ? "「" + g.name + "」共 " + cnt + " 张照片" : "「" + g.name + "」里没有照片";
         PmDialog.of(this).danger().centerText()
-                .msg("共 " + cnt + " 张照片")
+                .msg(head)
                 .actions(new String[]{"仅删除分组（照片移到未分组）", "!同时删除这些照片", "~取消"}, 0, idx -> {
-                    if (idx == 0) { Store.deleteGroup(g.id, false); render(); }
-                    else if (idx == 1) {
+                    if (idx == 0) {
+                        Store.deleteGroup(g.id, false);
+                        render();
+                        PmToast.show(this, cnt > 0 ? "已删除分组，" + cnt + " 张照片移到未分组" : "已删除分组");
+                    } else if (idx == 1) {
+                        if (cnt == 0) {
+                            PmToast.show(this, "该分组没有照片");
+                            return;
+                        }
                         PmDialog.of(this).danger().centerText()
-                                .msg("将删除 " + cnt + " 张照片，无法恢复。")
-                                .ok("确定", () -> { Store.deleteGroup(g.id, true); render(); })
+                                .msg("将删除「" + g.name + "」的 " + cnt + " 张照片，无法恢复。")
+                                .ok("确定", () -> {
+                                    int n = Store.deleteGroup(g.id, true);
+                                    render();
+                                    PmToast.show(this, "已删除分组与 " + n + " 张照片");
+                                })
                                 .cancel("取消", null).show();
                     }
                 }).show();
@@ -407,16 +417,33 @@ public class CatActivity extends Activity {
 
     private void batchDelete() {
         if (checked.isEmpty()) return;
-        final int n = checked.size();
+        final ArrayList<String> ids = new ArrayList<>(checked);
+        final int n = ids.size();
+        int photos = 0;
+        for (String id : ids) photos += Store.countGroup(id);
+        final int pc = photos;
         PmDialog.of(this).danger().centerText()
-                .msg("已选 " + n + " 个分组")
-                .actions(new String[]{"仅删除分组", "!连照片一起删除", "~取消"}, 0, idx -> {
+                .msg("已选 " + n + " 个分组" + (pc > 0 ? "，共 " + pc + " 张照片" : ""))
+                .actions(new String[]{"仅删除分组（照片移到未分组）", "!连照片一起删除", "~取消"}, 0, idx -> {
                     if (idx == 0) {
-                        for (String id : new ArrayList<>(checked)) Store.deleteGroup(id, false);
+                        int moved = 0;
+                        for (String id : ids) moved += Store.deleteGroup(id, false);
                         checked.clear(); render();
+                        PmToast.show(this, "已删除 " + n + " 个分组" + (moved > 0 ? "，" + moved + " 张照片移到未分组" : ""));
                     } else if (idx == 1) {
-                        for (String id : new ArrayList<>(checked)) Store.deleteGroup(id, true);
-                        checked.clear(); render();
+                        if (pc == 0) {
+                            PmToast.show(this, "所选分组没有照片");
+                            return;
+                        }
+                        PmDialog.of(this).danger().centerText()
+                                .msg("将删除 " + n + " 个分组及 " + pc + " 张照片，无法恢复。")
+                                .ok("确定", () -> {
+                                    int removed = 0;
+                                    for (String id : ids) removed += Store.deleteGroup(id, true);
+                                    checked.clear(); render();
+                                    PmToast.show(this, "已删除 " + n + " 个分组与 " + removed + " 张照片");
+                                })
+                                .cancel("取消", null).show();
                     }
                 }).show();
     }

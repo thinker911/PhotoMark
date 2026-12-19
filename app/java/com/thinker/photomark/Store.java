@@ -234,18 +234,37 @@ public class Store {
         return g;
     }
 
-    public static void deleteGroup(String id, boolean withPhotos) {
+    /** 删除分组；withPhotos 时连同照片文件一起删，返回实际删除的照片数 */
+    public static int deleteGroup(String id, boolean withPhotos) {
         List<Photo> all = photos();
+        List<Photo> keep = new ArrayList<>();
+        int removed = 0;
         for (Photo p : all) {
-            if (p.groupId.equals(id)) {
-                if (withPhotos) { p.file().delete(); p.anno().delete(); thumbFile(p.id).delete(); }
-                else p.groupId = "";
+            if (!p.groupId.equals(id)) { keep.add(p); continue; }
+            if (withPhotos) {
+                removed++;
+                p.file().delete();
+                p.anno().delete();
+                thumbFile(p.id).delete();
+                new File(new File(root(CTX), "export"), p.id + ".jpg").delete();
+            } else {
+                p.groupId = "";
+                keep.add(p);
             }
         }
-        savePhotos(all);
+        // 无论文件删除是否成功，索引里都不再保留这批照片，避免删完还残留在首页
+        savePhotos(keep);
         List<Group> gs = groups();
         gs.removeIf(g -> g.id.equals(id));
         saveGroups(gs);
+        return removed;
+    }
+
+    /** 统计某分组下的照片数 */
+    public static int countGroup(String id) {
+        int n = 0;
+        for (Photo p : photos()) if (p.groupId.equals(id)) n++;
+        return n;
     }
 
     // ---------- 工具 ----------

@@ -66,6 +66,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private boolean flashOn = false;
     private int manualRot = 0;
+    private final int[] uiRotByBase = {0, 90, 180, 90};   // 按 devRotation 记住各方向文字角度
     // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
     private int devRotation = 0;
     /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
@@ -183,9 +184,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
         TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
         rot.setOnClickListener(v -> {
-            manualRot = (manualRot + 90) % 360;
+            int b = devRotation;
+            uiRotByBase[b] = (uiRotByBase[b] + 90) % 360;
+            getSharedPreferences("cam", MODE_PRIVATE).edit()
+                    .putInt("ui" + b, uiRotByBase[b]).apply();
             applyPreviewRotation();
-            PmToast.show(this, "文字角度 +" + manualRot + "°");
+            PmToast.show(this, "本方向文字角度 " + uiRotByBase[b] + "°");
         });
         LinearLayout.LayoutParams rotp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -272,6 +276,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
         setContentView(root);
 
+        android.content.SharedPreferences sp0 = getSharedPreferences("cam", MODE_PRIVATE);
+        uiRotByBase[1] = sp0.getInt("ui1", 90);
+        uiRotByBase[3] = sp0.getInt("ui3", 90);
         setupOrientationSensor();
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -515,8 +522,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         boolean land = (base == 1 || base == 3);
         if (!land) manualRot = 0;          // 回到竖屏一律清零，保证一定回正
         // 两个横屏方向要相反的角度，否则反向横拿时文字会倒 180°
-        // 两个横屏方向要相反的角度；实测这一侧要反过来，文字才是「朝下」可读
-        uiDeg = ((land ? (360 - base * 90) % 360 : 0) + manualRot) % 360;
+        // 每个握持方向各自的文字角度（可在界面里用「旋转」调，调完记住）
+        uiDeg = land ? uiRotByBase[base] : 0;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览

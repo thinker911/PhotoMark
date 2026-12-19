@@ -470,6 +470,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         color = colorOf(TOOL_TYPES[idx]);
         view.tool = TOOL_TYPES[idx];
         view.boxTool = TOOL_BOX[idx];
+        view.textBoxTool = TOOL_BOX[idx];
         view.color = color;
         view.stroke = stroke;
         // 无框「文字」默认白字，带框「文字标注」用设定三色

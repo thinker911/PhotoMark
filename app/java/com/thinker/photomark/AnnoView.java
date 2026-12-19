@@ -32,6 +32,7 @@ public class AnnoView extends View {
     public int color = 0xFF38C6F4;
     public float stroke = 0.006f;
     public boolean boxTool = true;
+    public boolean textBoxTool = true;   // 当前文字工具是否带框（文字标注 vs 纯文字）
     // 文字标注默认三色（0 表示未设置，用 Anno 内置默认）
     public int textLine = 0, textColor = 0, textBg = 0;
 
@@ -258,7 +259,7 @@ public class AnnoView extends View {
                 downX = lastX = nx(x); downY = lastY = ny(y);
                 downRawX = x; downRawY = y;
                 movedFar = false;
-                noDrag = (tool == Anno.TEXT);
+                noDrag = (tool == Anno.TEXT && !textBoxTool);
 
                 // 1) ✕ 角标
                 if (selected != null && hitClose(x, y, r)) {
@@ -398,8 +399,8 @@ public class AnnoView extends View {
                             listener.onRequestValue(selected);
                         }
                         // 第一次点是选中，再点一次（且点在文字框本体上）才进改文字
-                        if (selected.type == Anno.TEXT && hitTextBody && wasSelected
-                                && listener != null) {
+                        if (selected.type == Anno.TEXT && hitTextBody
+                                && (selected.box || wasSelected) && listener != null) {
                             listener.onRequestText(selected, true);
                         }
                     }
@@ -410,14 +411,21 @@ public class AnnoView extends View {
                 }
                 if (active != null) {
                     if (active.type == Anno.TEXT) {
-                        if (movedFar) {     // 滑动了就当作误触，什么都不建
-                            active = null;
-                            invalidate();
-                            return true;
-                        }
-                        // 单击屏幕就落一个文字点并立刻弹输入框（不再要求先拖动）
                         Anno created = active;
-                        if (!movedFar) {
+                        if (created.box) {
+                            // 文字标注（带框）：恢复老逻辑——拖出框才建，单击视为误触
+                            if (!movedFar) {
+                                active = null;
+                                invalidate();
+                                return true;
+                            }
+                        } else {
+                            // 纯文字：单击即建，滑动视为误触
+                            if (movedFar) {
+                                active = null;
+                                invalidate();
+                                return true;
+                            }
                             float off = Anno.textSize(r.width(), r.height()) * 2.4f;
                             created.y1 = Math.max(0.03f, created.tipY - off / r.height());
                         }

@@ -70,6 +70,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
     private int previewDeg = 0;
     private float shotAspect = FRAME_ASPECT;
+    /** 文字/胶囊/提示条的角度：横屏时按重力转 270°，文字才是横向可读 */
+    private int uiDeg = 0;
     private int pendingRot = 0;
     private long pendingSince = 0;
     private android.hardware.SensorManager sensorMgr;
@@ -445,7 +447,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 g.setStroke(Math.max(1, dp(1)), 0x1AFFFFFF);
             }
             t.setBackground(g);
-            t.setRotation(previewDeg);
+            t.setRotation(uiDeg);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
             clp.gravity = Gravity.CENTER;
@@ -481,22 +483,23 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         deg = (deg + manualRot) % 360;
         previewDeg = deg;
+        uiDeg = (base == 1 || base == 3) ? (deg + 270) % 360 : deg;
         try {
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
             // 顶栏文字与倍率胶囊同步转 90°，横着拿手机时文字是横的（位置不动）
             if (topBar != null) {
-                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(deg);
+                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(uiDeg);
             }
             if (zoomRow != null) {
                 for (int i = 0; i < zoomRow.getChildCount(); i++) {
                     android.view.View chip = zoomRow.getChildAt(i);
                     if (chip instanceof android.view.ViewGroup && ((android.view.ViewGroup) chip).getChildCount() > 0) {
-                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(deg);
+                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(uiDeg);
                     }
                 }
             }
-            PmToast.rotation = deg;
+            PmToast.rotation = uiDeg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }

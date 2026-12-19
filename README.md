@@ -24,7 +24,7 @@ PhotoMark 不是又一个滤镜相机。它是给「拍下来要跟人讲清楚�
 
 **拍摄**
 
-- 优先调系统相机（画质最好），系统相机打不开时退回内置 CameraX 相机
+- 优先调系统相机（画质最好），系统相机打不开时退回内置相机（基于 CameraX）
 - 取景框 1:1.851，成片与取景一致；支持横竖屏拍摄
 - 成片可选另存一份到 `Pictures/PhotoMark`，也可只留在 App 内
 
@@ -110,6 +110,10 @@ branding/                   图标与 logo 源文件
 keystore/                   签名文件
 CHANGELOG.md                逐版更新记录
 ```
+
+## 致谢
+
+内置相机的取景、对焦、变焦、成片全部由 **[CameraX](https://developer.android.com/media/camera/camerax)** 提供。多设备兼容、横竖屏旋转、闪光灯这些容易踩坑的地方，都是它兜住的——没有 CameraX，这个 App 的内置相机部分基本做不出来。感谢 Android 相机团队与 CameraX 的开源维护者。
 
 ## 说明
 

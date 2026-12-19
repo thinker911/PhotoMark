@@ -57,6 +57,10 @@ public class AnnoView extends View {
     private float zoom = 1f, panX = 0f, panY = 0f;
     private boolean pinching, swallow;
     private boolean lifted;          // 本次拖动是否已经抬升（手指不挡视线）
+    private static final float LIFT_DP = 50f;   // 抬升 0.8cm（50dp），屏幕尺寸恒定
+    private float liftT = 0f;        // 抬升动画进度 0→1
+    private float appliedLift = 0f;  // 已经施加到几何上的抬升（基准像素）
+    private android.animation.ValueAnimator liftAnim;
     private float pinchStartDist, pinchStartZoom, pinchBaseX, pinchBaseY;
 
     private final Paint bg = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -343,6 +347,7 @@ public class AnnoView extends View {
                 downRawX = x; downRawY = y;
                 movedFar = false;
                 lifted = false;
+                resetLift();
                 noDrag = (tool == Anno.TEXT && !textBoxTool);
 
                 // 1) ✕ 角标
@@ -425,9 +430,8 @@ public class AnnoView extends View {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
-                    if (movedFar) lifted = true;
-                    float lift = lifted ? liftPx() : 0f;   // 抬到手指上方，避免挡住端点
-                    float ty = y - lift;
+                    if (movedFar && !lifted) { lifted = true; startLiftAnim(); }
+                    float ty = y - liftPx();   // 抬到手指上方，避免挡住端点（带过渡）
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
                         RectF br = selected.bounds(rr.width(), rr.height());
                         float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());
@@ -448,15 +452,13 @@ public class AnnoView extends View {
                 }
                 if (moving && selected != null) {
                     if (movedFar) {
+                        if (!lifted) { lifted = true; startLiftAnim(); }
                         RectF rr0 = imgRect();
-                        if (!lifted) {          // 第一次越过阈值：整条标注抬到手指上方
-                            lifted = true;
-                            selected.move(0f, -liftPx() / rr0.height());
-                            lastX = nx(x); lastY = ny(y);
-                        } else {
-                            selected.move(nx(x) - lastX, ny(y) - lastY);
-                            lastX = nx(x); lastY = ny(y);
-                        }
+                        float want = liftPx();                       // 随动画平滑增长
+                        float dyLift = (want - appliedLift) / rr0.height();
+                        appliedLift = want;
+                        selected.move(nx(x) - lastX, ny(y) - lastY - dyLift);
+                        lastX = nx(x); lastY = ny(y);
                     }
                     invalidate();
                     return true;
@@ -485,6 +487,7 @@ public class AnnoView extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
                 lifted = false;
+                resetLift();
                 if (handleIdx >= 0) { handleIdx = -1; invalidate(); return true; }
                 if (moving && selected != null) {
                     if (!movedFar) {
@@ -609,8 +612,27 @@ public class AnnoView extends View {
         invalidate();
     }
 
-    /** 拖动抬升：屏幕上恒定 75dp（约 1.2cm），缩放后按 zoom 折算 */
-    private float liftPx() { return dpx(75) / zoom; }
+    /** 当前抬升量（基准像素）：屏幕恒定 50dp，缩放按 zoom 折算，带过渡 */
+    private float liftPx() { return dpx(LIFT_DP) / zoom * liftT; }
+
+    /** 抬升用 100ms 缓动过渡，避免按下时瞬跳 */
+    private void startLiftAnim() {
+        if (liftAnim != null) return;
+        liftAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        liftAnim.setDuration(100);
+        liftAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+        liftAnim.addUpdateListener(a -> {
+            liftT = (float) a.getAnimatedValue();
+            if (moving || handleIdx >= 0) invalidate();
+        });
+        liftAnim.start();
+    }
+
+    private void resetLift() {
+        if (liftAnim != null) { liftAnim.cancel(); liftAnim = null; }
+        liftT = 0f;
+        appliedLift = 0f;
+    }
 
     private float pinchDist(MotionEvent e) {
         if (e.getPointerCount() < 2) return pinchStartDist;

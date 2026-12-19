@@ -274,19 +274,22 @@ public class Store {
     }
 
     /** 缩略图：优先用磁盘缓存（小 JPEG，冷启动快），没有再解原图并回写缓存 */
-    /** 首页格子 3 列，实际显示约 360px，缓存按这个尺寸做就够 */
-    public static final int THUMB_SIDE = 360;
+    /** 首页格子 3 列，实际显示约 400px；按 512 超采样缓存，缩下去更锐 */
+    public static final int THUMB_SIDE = 512;
 
     /**
      * 首页缩略图：优先吃缓存，缓存比标注文件旧（说明改过没进缓存）就重建。
-     * 缓存按 RGB_565 解码、只采样到目标尺寸，注意不要在每帧里调用。
+     * 缓存按 ARGB_8888 解码并缩到目标尺寸，注意不要在每帧里调用。
      */
     public static Bitmap loadThumb(Photo p, int maxSide) {
         File t = thumbFile(p.id);
         if (t.exists() && t.length() > 0 && freshThumb(p, t)) {
-            Bitmap b = decodeSampled565(t, maxSide);
+            Bitmap b = decodeSampledThumb(t, maxSide);
+            // 旧版本按 360 存的缓存偏小，直接重画（不然仍是糊的）
+            boolean tooSmall = b != null
+                    && Math.max(b.getWidth(), b.getHeight()) < maxSide * 0.95;
             // 全黑的缓存要区分"坏图"和"本来就是夜景"：原图也黑就当正常
-            if (b != null && (!nearlyBlack(b) || sourceAlsoDark(p))) return b;
+            if (b != null && !tooSmall && (!nearlyBlack(b) || sourceAlsoDark(p))) return b;
             t.delete();
         }
         Bitmap b = renderThumb(p, maxSide);
@@ -305,7 +308,7 @@ public class Store {
     public static Bitmap renderThumb(Photo p, int maxSide) {
         File src = p.file();
         if (!src.exists() || src.length() == 0) return null;
-        Bitmap base = decodeSampled(src, maxSide);
+        Bitmap base = fitSide(decodeSampled(src, maxSide), maxSide);
         if (base == null) return null;
         File a = p.anno();
         if (!a.exists() || a.length() == 0) return base;
@@ -326,7 +329,7 @@ public class Store {
 
     private static void writeThumb(File t, Bitmap b) {
         try (FileOutputStream o = new FileOutputStream(t)) {
-            b.compress(Bitmap.CompressFormat.JPEG, 82, o);
+            b.compress(Bitmap.CompressFormat.JPEG, 92, o);
         } catch (Exception ignored) { }
     }
 
@@ -366,7 +369,19 @@ public class Store {
         return n > 0 && sum / n < 4;
     }
 
-    public static Bitmap decodeSampled565(File f, int maxSide) {
+    /** 采样解码后长边超过目标就精确缩放（inSampleSize 只能是 2 的幂，尺寸会跳到 2 倍档） */
+    private static Bitmap fitSide(Bitmap b, int maxSide) {
+        if (b == null) return null;
+        int m = Math.max(b.getWidth(), b.getHeight());
+        if (m <= maxSide) return b;
+        float s = maxSide / (float) m;
+        Bitmap o = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * s)),
+                Math.max(1, Math.round(b.getHeight() * s)), true);
+        if (o != b) b.recycle();
+        return o;
+    }
+
+    public static Bitmap decodeSampledThumb(File f, int maxSide) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getAbsolutePath(), o);
@@ -374,11 +389,11 @@ public class Store {
         while (Math.max(o.outWidth, o.outHeight) / s > maxSide) s *= 2;
         BitmapFactory.Options o2 = new BitmapFactory.Options();
         o2.inSampleSize = s;
-        o2.inPreferredConfig = Bitmap.Config.RGB_565;
+        o2.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        o2.inDither = false;
         Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
-        if (bmp == null) return null;
         // 缩略图在保存前就转正过，不用再读 EXIF
-        return bmp;
+        return fitSide(bmp, maxSide);
     }
 
     /** 照片实际显示尺寸（已按 EXIF 修正） */

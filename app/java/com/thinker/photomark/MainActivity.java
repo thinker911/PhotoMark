@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
     private boolean autoScrollRunning;
 
     private final android.util.LruCache<String, Bitmap> thumbs =
-            new android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+            new android.util.LruCache<String, Bitmap>(40 * 1024 * 1024) {
                 protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
             };
     private final java.util.concurrent.ExecutorService thumbPool =

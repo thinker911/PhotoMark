@@ -70,6 +70,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private int pendingRot = 0;
     private int pendingRot2 = -1;
     private float frameAspect = FRAME_ASPECT;
+    private FrameLayout host;
     private float shotAspect = FRAME_ASPECT;
     private long pendingSince = 0;
     private android.hardware.SensorManager sensorMgr;
@@ -249,7 +250,11 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         root.addView(bottom, blp);
         bottomBar = bottom;
 
-        setContentView(root);
+        host = new FrameLayout(this);
+        host.setBackgroundColor(0xFF070A0D);
+        setContentView(host);
+        host.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setupOrientationSensor();
 
@@ -471,11 +476,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     /** 预览与成片同一目标方向：跟随屏幕 + 手动旋转叠加 */
     private void applyTargetRotation() {
-        int base = devRotation;
-        try {
-            base = getWindowManager().getDefaultDisplay().getRotation();
-        } catch (Throwable ignored) { }
-        int target = (base + (manualRot / 90)) % 4;
+        int target = (devRotation + (manualRot / 90)) % 4;
         if (preview != null) preview.setTargetRotation(target);
         if (imageCapture != null) imageCapture.setTargetRotation(target);
     }
@@ -503,7 +504,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                         pendingSince = now;
                     } else if (r != pendingRot2 && now - pendingSince > 300) {
                         pendingRot2 = r;
-                        applyScreenOrientation(r);
+                        applyContentRotation(r);
                     }
                 }
                 @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
@@ -511,16 +512,31 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         } catch (Throwable ignored) { }
     }
 
-    /** 按重力结果强制窗口朝横/竖，固定朝向不受系统旋转锁影响 */
-    private void applyScreenOrientation(int r) {
-        int req;
-        if (r == 1) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
-        else if (r == 3) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
-        else if (r == 2) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
-        else req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+    /** 窗口不动，只把内容整体旋转：画面区域随之换成横/竖，元素相对位置不变 */
+    private void applyContentRotation(int r) {
+        devRotation = r;
+        if (rootF == null) return;
+        int w, h;
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
         try {
-            if (getRequestedOrientation() != req) setRequestedOrientation(req);
-        } catch (Throwable ignored) { }
+            getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+            w = dm.widthPixels;
+            h = dm.heightPixels;
+        } catch (Throwable t) {
+            w = getResources().getDisplayMetrics().widthPixels;
+            h = getResources().getDisplayMetrics().heightPixels;
+        }
+        if (w <= 0 || h <= 0) return;
+        boolean side = (r == 1 || r == 3);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(side ? h : w, side ? w : h);
+        lp.gravity = Gravity.CENTER;
+        rootF.setLayoutParams(lp);
+        rootF.setRotation(r * 90f);
+        rootF.post(() -> {
+            layoutFrame();
+            applyTargetRotation();
+            buildZoomChips();
+        });
     }
 
     private void shoot() {

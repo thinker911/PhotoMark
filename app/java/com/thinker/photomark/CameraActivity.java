@@ -55,6 +55,8 @@ public class CameraActivity extends Activity {
     private boolean fillMode = true;
     private int rotDeg = 0;
     private float shotAspect = 0f;
+    /** 取景框定死比例：宽/高 = 1/1.851 = 0.5402（横:竖 = 1:1.851），成片裁切用同一常量 */
+    private static final float FRAME_ASPECT = 1f / 1.851f;
     private float picAspectP = 0f;   // 照片本身的比例（竖屏时已换算成 宽/高），取景块按它定死   // 拍照瞬间取景窗口的宽高比，用于把照片裁成和预览完全一致   // true=铺满裁切，false=整幅(4:3)留边
     private FrameLayout rootF;
     private TextView flashBtn;
@@ -705,16 +707,25 @@ public class CameraActivity extends Activity {
         int rot = effectiveRot();
         int topH = topBar == null ? 0 : topBar.getHeight();
 
-        // 取景铺满：顶栏以下整块区域全宽全高，倍数条与快门浮在画面上，不再占掉取景高度
+        // 取景框定死 1:1.851：高 = 宽 ÷ 0.5402，贴屏幕底对齐（底部越过快门按钮），
+        // 宽度放不下时等比缩小，绝不拉伸
+        int marginB = dp(4);
+        int maxH = vh - topH - marginB;
         int tvW = vw;
-        int tvH = Math.max(1, vh - topH);
+        int tvH = Math.round(vw / FRAME_ASPECT);
+        if (tvH > maxH) {
+            tvH = maxH;
+            tvW = Math.round(tvH * FRAME_ASPECT);
+        }
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(tvW, tvH);
-        flp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        flp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        flp.bottomMargin = marginB;
         flp.topMargin = topH;
         tv.setLayoutParams(flp);
         if (frame != null) {
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(tvW, tvH);
-            blp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            blp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            blp.bottomMargin = marginB;
             blp.topMargin = topH;
             frame.setLayoutParams(blp);
         }
@@ -753,14 +764,8 @@ public class CameraActivity extends Activity {
             b.set(CaptureRequest.FLASH_MODE, flashOn
                     ? CameraCharacteristics.FLASH_MODE_SINGLE
                     : CameraCharacteristics.FLASH_MODE_OFF);
-            // 取景框比例（宽/高，竖屏），成片的裁切与取景都用它
-            if (tv != null && tv.getHeight() > 0) {
-                shotAspect = (float) tv.getWidth() / (float) tv.getHeight();
-            } else if (rootF != null && rootF.getHeight() > 0) {
-                shotAspect = (float) rootF.getWidth() / (float) rootF.getHeight();
-            } else {
-                shotAspect = 0f;
-            }
+            // 成片比例直接取定死的取景框常量，不再读布局瞬间的宽高（那会飘出 1:2 vs 1:1.85）
+            shotAspect = FRAME_ASPECT;
             if (ratioMode) {
                 b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
             } else {

@@ -476,22 +476,18 @@ public class CameraActivity extends Activity implements LifecycleOwner {
      * 手指把手机逆时针转 90°（+x 轴朝上）时，画面要逆时针纠正 90°，即顺时针转 270°。
      */
     private void applyPreviewRotation() {
-        int base = devRotation;                       // 0/1/2/3
-        int deg;
-        if (base == 1) deg = 270;
-        else if (base == 3) deg = 90;
-        else if (base == 2) deg = 180;
-        else deg = 0;
-        // 实测校正：这两个横屏朝向下画面还差 90°，直接补进去，不用再手动点「旋转」
-        if (base == 1 || base == 3) deg = (deg + 90) % 360;
-        deg = (deg + manualRot) % 360;
-        previewDeg = deg;
-        uiDeg = (base == 1 || base == 3) ? (deg + 270) % 360 : deg;
+        int base = devRotation;                    // 0/1/2/3 手机真实朝向
+        int manual = (manualRot / 90) % 4;
+        int target = (base + manual) % 4;          // 预览与成片用同一个方向源
+        int chromeDeg = (base * 90 + manualRot) % 360;
+        previewDeg = 0;
+        uiDeg = chromeDeg;
         try {
-            if (previewView != null) previewView.setRotation(deg);
-            if (frameView != null) frameView.setRotation(deg);
-            // 顶栏文字与倍率胶囊同步转 90°，横着拿手机时文字是横的（位置不动）
-            PmToast.rotation = uiDeg;
+            if (preview != null) preview.setTargetRotation(target);
+            if (imageCapture != null) imageCapture.setTargetRotation(target);
+            if (previewView != null) previewView.setRotation(0);
+            if (frameView != null) frameView.setRotation(0);
+            PmToast.rotation = chromeDeg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }

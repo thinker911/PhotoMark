@@ -81,6 +81,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private android.hardware.Sensor accelSensor;
     private android.hardware.SensorEventListener accelListener;          // 旋转按钮手动叠加的角度（0/90/180/270）
     private float zoomRatio = 1f;
+    private boolean shotWide = false;   // 本次拍摄是否在广角（<1x）档
     private float minZoom = 1f;
     private float maxZoom = 1f;
     private boolean bound = false;
@@ -742,6 +743,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         } catch (Throwable ignored) { }
         // 横着拿手机拍 -> 成片按横向比例裁，进编辑页就是横的
         shotAspect = (devRotation == 1 || devRotation == 3) ? (1f / FRAME_ASPECT) : FRAME_ASPECT;
+        shotWide = zoomRatio < 0.99f;   // 0.75x 走的是超广角镜头，成片要补一点色
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");
@@ -807,6 +809,34 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     }
 
     /** 按 EXIF 转正，再按取景框比例居中裁一刀 */
+    // ---- 广角（超广角镜头）成片校色 ----
+    // 超广角与主摄是不同传感器，白平衡/饱和度天然有差异；这里对 <1x 档的成片做一次固定的轻度校正。
+    // 通道增益与饱和度都可直接调（1.0 = 不改）。
+    private static final float WIDE_R = 1.05f, WIDE_G = 1.00f, WIDE_B = 0.95f, WIDE_SAT = 1.10f;
+
+    private Bitmap fixWideColor(Bitmap b) {
+        if (b == null) return null;
+        if (Math.abs(WIDE_R - 1f) < 0.001f && Math.abs(WIDE_G - 1f) < 0.001f
+                && Math.abs(WIDE_B - 1f) < 0.001f && Math.abs(WIDE_SAT - 1f) < 0.001f) return b;
+        try {
+            android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+            cm.setSaturation(WIDE_SAT);
+            cm.postConcat(new android.graphics.ColorMatrix(new float[]{
+                    WIDE_R, 0, 0, 0, 0,
+                    0, WIDE_G, 0, 0, 0,
+                    0, 0, WIDE_B, 0, 0,
+                    0, 0, 0, 1, 0}));
+            Bitmap o = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(o);
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+            p.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+            c.drawBitmap(b, 0, 0, p);
+            return o;
+        } catch (Throwable e) {
+            return b;
+        }
+    }
+
     private void rotateFile(File f, int fallbackDeg, float aspect) {
         try {
             int deg = exifDeg(f);
@@ -838,6 +868,13 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 if (cw != cur.getWidth() || ch != cur.getHeight()) {
                     out = Bitmap.createBitmap(cur, (cur.getWidth() - cw) / 2,
                             (cur.getHeight() - ch) / 2, cw, ch);
+                }
+            }
+            if (shotWide) {
+                Bitmap fixed = fixWideColor(out);
+                if (fixed != null && fixed != out) {
+                    if (out != cur) out.recycle();
+                    out = fixed;
                 }
             }
             FileOutputStream fo = new FileOutputStream(f);

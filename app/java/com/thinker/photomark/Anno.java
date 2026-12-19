@@ -412,10 +412,9 @@ public class Anno {
         head(c, p, fx, fy, tx, ty);
     }
 
-    /** 尺寸线数值文案（空值按 0 显示） */
+    /** 尺寸线数值文案（默认空：不显示任何数字） */
     public String labelText() {
-        String t = value == null ? "" : value;
-        return t.isEmpty() ? "0" : t;
+        return value == null ? "" : value.trim();
     }
 
     /** 尺寸线数值底框（像素）：随文字长度自适应，居中显示 */
@@ -423,9 +422,12 @@ public class Anno {
         float size = Math.min(w, h) * 0.045f;
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTextSize(size);
-        float tw = t.measureText(labelText());
+        String txt = labelText();
+        float tw = t.measureText(txt);
         float padX = size * 0.62f, padY = size * 0.44f;
-        float cw = tw + padX * 2, ch = size + padY * 2;
+        // 没数字时留一个小空框，点了能输
+        float cw = (txt.isEmpty() ? size * 2.2f : tw + padX * 2);
+        float ch = size + padY * 2;
         float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
         float mx = (ax + bx) / 2, my = (ay + by) / 2;
         float off = Math.min(w, h) * 0.035f;
@@ -442,12 +444,17 @@ public class Anno {
         t.setStyle(Paint.Style.FILL);
         t.setColor(color);                       // 底色＝线的颜色
         c.drawRoundRect(lr, lr.height() * 0.38f, lr.height() * 0.38f, t);
+        String txt = labelText();
+        if (txt.isEmpty()) return;
         t.setTextSize(Math.min(w, h) * 0.045f);
-        t.setTextAlign(Paint.Align.CENTER);
+        t.setTextAlign(Paint.Align.LEFT);
         t.setColor(contrastOn(color));           // 文字自动反差
-        Paint.FontMetrics fm = t.getFontMetrics();
-        float base = lr.centerY() - (fm.ascent + fm.descent) / 2f;
-        c.drawText(labelText(), lr.centerX(), base, t);
+        // 用真实墨迹框居中（ascent/descent 是中文字体的 em 框，数字会偏上）
+        android.graphics.Rect tb = new android.graphics.Rect();
+        t.getTextBounds(txt, 0, txt.length(), tb);
+        float tx = lr.centerX() - (tb.left + tb.right) / 2f;
+        float base = lr.centerY() - (tb.top + tb.bottom) / 2f;
+        c.drawText(txt, tx, base, t);
     }
 
     /** 与给定底色反差最大的文字色 */

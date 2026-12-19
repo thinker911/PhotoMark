@@ -470,9 +470,6 @@ public class AnnoView extends View {
                         return true;
                     }
                     pushUndo();
-                    if (active.type == Anno.DIM && (active.value == null || active.value.isEmpty())) {
-                        active.value = "0";
-                    }
                     annos.add(active);
                     active = null;
                     if (listener != null) listener.onChanged();

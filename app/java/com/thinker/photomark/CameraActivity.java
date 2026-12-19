@@ -354,6 +354,15 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         }
     }
 
+    private void applyFlashMode() {
+        try {
+            if (imageCapture != null) {
+                imageCapture.setFlashMode(flashMode == 1 ? ImageCapture.FLASH_MODE_ON
+                        : (flashMode == 2 ? ImageCapture.FLASH_MODE_AUTO : ImageCapture.FLASH_MODE_OFF));
+            }
+        } catch (Throwable ignored) { }
+    }
+
     /** 纯图标胶囊：深色圆角底 + 居中图标 */
     private FrameLayout iconPill(android.graphics.drawable.Drawable icon, int sizeDp) {
         FrameLayout box = new FrameLayout(this);
@@ -399,37 +408,61 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
-    /** 双向箭头（切换摄像头） */
+    /** 相机 + 3/4 环形箭头（切换摄像头） */
     static class SwapDrawable extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint f = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         SwapDrawable(int color) {
             p.setColor(color);
             p.setStyle(android.graphics.Paint.Style.STROKE);
             p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
             p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            f.setColor(color);
+            f.setStyle(android.graphics.Paint.Style.FILL);
+        }
+        private void head(android.graphics.Canvas c, float cx, float cy, float ang,
+                          float r, float s, float L, float W) {
+            double a = Math.toRadians(ang);
+            float x = cx + (float) (r * Math.cos(a)), y = cy + (float) (r * Math.sin(a));
+            double t = Math.toRadians(ang + 90);
+            float ux = (float) Math.cos(t), uy = (float) Math.sin(t);
+            float nx = -uy, ny = ux;
+            android.graphics.Path tri = new android.graphics.Path();
+            tri.moveTo(x + ux * L * 0.85f * s, y + uy * L * 0.85f * s);
+            tri.lineTo(x - ux * L * 0.15f * s + nx * W * s, y - uy * L * 0.15f * s + ny * W * s);
+            tri.lineTo(x - ux * L * 0.15f * s - nx * W * s, y - uy * L * 0.15f * s - ny * W * s);
+            tri.close();
+            c.drawPath(tri, f);
         }
         @Override public void draw(android.graphics.Canvas c) {
             float[] g = new float[3];
             grid(getBounds(), g);
             float ox = g[0], oy = g[1], s = g[2];
-            p.setStrokeWidth(2.2f * s);
-            c.drawLine(ox + 4 * s, oy + 8 * s, ox + 20 * s, oy + 8 * s, p);   // 上线
-            c.drawLine(ox + 15 * s, oy + 3.5f * s, ox + 20 * s, oy + 8 * s, p);
-            c.drawLine(ox + 20 * s, oy + 16 * s, ox + 4 * s, oy + 16 * s, p); // 下线
-            c.drawLine(ox + 9 * s, oy + 11.5f * s, ox + 4 * s, oy + 16 * s, p);
-        }
-        @Override public void setAlpha(int a) { p.setAlpha(a); }
-        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    }
+            float cx = ox + 12 * s, cy = oy + 12 * s;
 
-    private void applyFlashMode() {
-        try {
-            if (imageCapture != null) {
-                imageCapture.setFlashMode(flashMode == 1 ? ImageCapture.FLASH_MODE_ON
-                        : (flashMode == 2 ? ImageCapture.FLASH_MODE_AUTO : ImageCapture.FLASH_MODE_OFF));
-            }
-        } catch (Throwable ignored) { }
+            // 3/4 圆：缺口在右上
+            float r = 8.7f * s;
+            p.setStrokeWidth(1.15f * s);
+            android.graphics.RectF o = new android.graphics.RectF(cx - r, cy - r, cx + r, cy + r);
+            c.drawArc(o, 48, 264, false, p);
+            head(c, cx, cy, 312, r, s, 1.9f, 1.35f);
+
+            // 相机：9.0 x 7.0，细线
+            p.setStrokeWidth(0.95f * s);
+            float w = 9f * s, h = 7f * s;
+            android.graphics.RectF body = new android.graphics.RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+            c.drawRoundRect(body, 1.8f * s, 1.8f * s, p);
+            // 顶部取景凸起
+            android.graphics.RectF bump = new android.graphics.RectF(
+                    cx - 1.8f * s, cy - h / 2 - 1.1f * s, cx + 1.8f * s, cy - h / 2);
+            c.drawRoundRect(bump, 0.5f * s, 0.5f * s, p);
+            // 镜头
+            float lr = 1.5f * s;
+            c.drawCircle(cx, cy, lr, p);
+        }
+        @Override public void setAlpha(int a) { p.setAlpha(a); f.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); f.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** 手绘闪电图标 */

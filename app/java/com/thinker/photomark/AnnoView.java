@@ -208,13 +208,25 @@ public class AnnoView extends View {
 
     /** ✕ 角标位置（图片坐标系），绘制与命中共用 */
     private PointF closePos(RectF b, RectF r) {
-        float rr = dpx(13);
+        float rr = dpx(12);
+        float m = rr + dpx(2);
         float w = r.width(), h = r.height();
-        float cx = Math.max(rr, Math.min(w - rr, b.centerX()));
-        float cy = b.top - dpx(13);
-        if (cy - rr < 0) cy = Math.min(h - rr, b.top + dpx(13));   // 贴顶/超界翻到框内
-        cy = Math.max(rr, Math.min(h - rr, cy));
-        return new PointF(cx, cy);
+        float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
+        // 1) 框上方（标注外面）
+        if (b.top - gap - rr >= 0)
+            return new PointF(clamp(b.centerX(), m, w - m), b.top - gap);
+        // 2) 贴顶了：挪到框右侧外面
+        if (b.right + gap + rr <= w)
+            return new PointF(b.right + gap, clamp(b.centerY(), m, h - m));
+        // 3) 右边也没地方：左侧外面
+        if (b.left - gap - rr >= 0)
+            return new PointF(b.left - gap, clamp(b.centerY(), m, h - m));
+        // 4) 兜底：框下方外面
+        return new PointF(clamp(b.centerX(), m, w - m), Math.min(h - rr, b.bottom + gap));
+    }
+
+    private float clamp(float v, float lo, float hi) {
+        return hi < lo ? (lo + hi) / 2f : Math.max(lo, Math.min(hi, v));
     }
 
     private float nx(float x) {

@@ -196,8 +196,13 @@ public class Anno {
     }
 
     /** 唯一的大小控制点：放在标注外侧（远离标注），按住拉动即改大小 */
+    /** 控制点/红叉离标注的距离（像素），随图片尺寸走 */
+    public static float handleGap(float w, float h) {
+        return Math.max(52f, Math.min(w, h) * 0.07f);
+    }
+
     public PointF sizeHandle(float w, float h) {
-        float off = Math.max(26f, Math.min(w, h) * 0.035f);
+        float off = handleGap(w, h);
         if (type == TEXT) {
             RectF r = textRect(w, h);
             return new PointF(r.centerX(), r.top - textSize(w, h) * 1.15f);

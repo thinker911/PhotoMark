@@ -27,6 +27,8 @@ public class PmToast {
             new Handler(Looper.getMainLooper()).post(() -> showCenter(c, title, body, ms));
             return;
         }
+        // 相机页会把提示条旋转成竖排；离开相机页后必须复位，否则别的页面也竖着弹
+        if (!(c instanceof CameraActivity)) rotation = 0;
         if (!(c instanceof Activity)) { system(c, title + "\n" + body, Math.max(ms, 3000)); return; }
         Activity a = (Activity) c;
         ViewGroup root = a.findViewById(android.R.id.content);

@@ -52,6 +52,19 @@ public class Theme {
 
     private static boolean inited;
 
+    private static void afNav(android.app.Activity a) {
+        try {
+            a.getWindow().setNavigationBarColor(BG);           // 底部导航条跟着页面底色
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                android.view.View dv = a.getWindow().getDecorView();
+                int f = dv.getSystemUiVisibility();
+                if (dark) f &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else f |= android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                dv.setSystemUiVisibility(f);
+            }
+        } catch (Exception ignored) { }
+    }
+
     public static int mode(Context c) {
         return c.getSharedPreferences("pm", Context.MODE_PRIVATE).getInt("theme", MODE_SYSTEM);
     }
@@ -123,6 +136,7 @@ public class Theme {
             android.app.Activity a = (android.app.Activity) c;
             try {
                 a.getWindow().setStatusBarColor(BG);
+                if (android.os.Build.VERSION.SDK_INT >= 21) afNav(a);
                 android.view.View v = a.getWindow().getDecorView();
                 int f = v.getSystemUiVisibility();
                 if (!dark) f |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;

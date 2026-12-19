@@ -58,7 +58,8 @@ public class CatActivity extends Activity {
     private void syncAddIcon() {
         if (addIcon == null) return;
         if (multi) {
-            addIcon.setImageBitmap(Icons.make(this, Icons.CHECK_ALL, Theme.ACCENT, dp(21)));
+            // 多选态下这一格是「全选」，跟标题同色；主题色只留给常态的「＋」
+            addIcon.setImageBitmap(Icons.make(this, Icons.CHECK_ALL, Theme.TEXT, dp(21)));
         } else {
             addIcon.setImageBitmap(Icons.make(this, Icons.PLUS, Theme.ACCENT, dp(21)));
         }

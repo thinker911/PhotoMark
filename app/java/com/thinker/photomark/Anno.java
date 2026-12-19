@@ -181,18 +181,15 @@ public class Anno {
             }
             return false;
         }
-        float pad = Math.max(r.width(), r.height()) * 0.08f + dp(18);
         if (type == DIM && labelRect(w, h).contains(px, py)) return true;
-        RectF wide = new RectF(r);
-        wide.inset(-dp(16), -dp(16));            // 整体外扩一圈，手指不必压在像素上
-        if (wide.contains(px, py)) return true;
-        if (type == ARROW || type == DIM) {
-            // 线身两侧给足容差（斜线尤其容易点空）
-            if (nearLineTol(px, py, w, h, dp(46))) return true;
-        }
-        if (type == PEN) {
-            if (nearLineTol(px, py, w, h, dp(40))) return true;
-            if (path != null && nearPath(px, py, w, h, dp(36))) return true;
+        if (type == ARROW || type == DIM || type == PEN) {
+            // 线条类：只判「从一端到另一端」这条带子，带宽 ＝ 箭头/笔画自身线宽，不外扩
+            float tol = stroke * Math.min(w, h) * 0.5f + dp(6);
+            if (type == PEN) {
+                return nearLineTol(px, py, w, h, tol)
+                        || (path != null && nearPath(px, py, w, h, tol));
+            }
+            return nearLineTol(px, py, w, h, tol);
         }
         return r.contains(px, py) || (r.width() < dp(28) && nearLine(px, py, w, h));
     }

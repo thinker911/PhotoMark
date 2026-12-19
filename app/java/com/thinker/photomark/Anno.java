@@ -157,12 +157,43 @@ public class Anno {
         if (type == TEXT) {
             if (r.contains(px, py)) return true;
             if (box && tipX >= 0) {
-                return Math.hypot(px - tipX * w, py - tipY * h) < dp(20);
+                if (Math.hypot(px - tipX * w, py - tipY * h) < dp(20)) return true;
+                // 框到箭头尖端那段连线（含箭头三角）也要能点中
+                PointF a = shaftStart(w, h);
+                return distToSeg(px, py, a.x, a.y, tipX * w, tipY * h) < dp(22);
             }
             return false;
         }
         float pad = Math.max(r.width(), r.height()) * 0.08f + dp(18);
         return r.contains(px, py) || (r.width() < dp(28) && nearLine(px, py, w, h));
+    }
+
+    /** 文字框指向箭头尖端的连线起点（框边缘上的出框点） */
+    public PointF shaftStart(float w, float h) {
+        RectF r = textRect(w, h);
+        float tx = tipX * w, ty = tipY * h;
+        float cx = r.centerX(), cy = r.centerY();
+        float dx = tx - cx, dy = ty - cy;
+        float ex, ey;
+        if (Math.abs(dx) * r.height() > Math.abs(dy) * r.width()) {
+            ex = dx > 0 ? r.right : r.left;
+            ey = cy + (dx == 0 ? 0 : dy * ((ex - cx) / dx));
+        } else {
+            ey = dy > 0 ? r.bottom : r.top;
+            ex = cx + (dy == 0 ? 0 : dx * ((ey - cy) / dy));
+        }
+        ey = Math.max(r.top, Math.min(r.bottom, ey));
+        ex = Math.max(r.left, Math.min(r.right, ex));
+        return new PointF(ex, ey);
+    }
+
+    private float distToSeg(float px, float py, float ax, float ay, float bx, float by) {
+        float dx = bx - ax, dy = by - ay;
+        float len2 = dx * dx + dy * dy;
+        if (len2 == 0) return (float) Math.hypot(px - ax, py - ay);
+        float t = ((px - ax) * dx + (py - ay) * dy) / len2;
+        t = Math.max(0, Math.min(1, t));
+        return (float) Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
     }
 
     private boolean nearLine(float px, float py, float w, float h) {
@@ -378,20 +409,8 @@ public class Anno {
         s.setStrokeJoin(Paint.Join.ROUND);
 
         if (box && tipX >= 0) {
-            float tx = tipX * w, ty = tipY * h;
-            float cx = r.centerX(), cy = r.centerY();
-            float dx = tx - cx, dy = ty - cy;
-            float ex, ey;
-            if (Math.abs(dx) * r.height() > Math.abs(dy) * r.width()) {
-                ex = dx > 0 ? r.right : r.left;
-                ey = cy + (dx == 0 ? 0 : dy * ((ex - cx) / dx));
-            } else {
-                ey = dy > 0 ? r.bottom : r.top;
-                ex = cx + (dy == 0 ? 0 : dx * ((ey - cy) / dy));
-            }
-            ey = Math.max(r.top, Math.min(r.bottom, ey));
-            ex = Math.max(r.left, Math.min(r.right, ex));
-            shaft(c, s, ex, ey, tx, ty);
+            PointF st = shaftStart(w, h);
+            shaft(c, s, st.x, st.y, tipX * w, tipY * h);
         }
 
         if (box) {

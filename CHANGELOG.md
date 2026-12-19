@@ -1,3 +1,7 @@
+## v1.0.203
+
+- 拍照页：全屏主题下顶部那条其实是窗口底色，窗口背景也改成 #070A0D，和顶栏一致
+
 ## v1.0.202
 
 - 拍照页状态栏：全屏主题下 setStatusBarColor 被忽略，补上 FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS，状态栏真正与顶栏同色

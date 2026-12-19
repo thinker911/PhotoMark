@@ -109,6 +109,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
             win.setStatusBarColor(0xFF070A0D);   // 与顶栏底色一致，别露出一条纯黑
+            // 全屏主题下状态栏那块其实是窗口底色，所以窗口底色也要一起改，否则仍是纯黑
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF070A0D));
             android.view.View dv = getWindow().getDecorView();
             dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         } catch (Exception ignored) { }

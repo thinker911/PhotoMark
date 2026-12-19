@@ -737,8 +737,8 @@ public class CameraActivity extends Activity {
         float k = swap
                 ? Math.max(tvW / bh, tvH / bw)
                 : Math.max(tvW / bw, tvH / bh);
-        // 仅将预览内容小幅等比缩小，贴近成片视野；取景框、选流、旋转与成片裁切不变
-        k *= 0.90f;
+        // 仅调整预览显示缩放，其他相机逻辑保持 v1.0.104 不变
+        k *= 0.756f;
         float cx = tvW / 2f, cy = tvH / 2f;
         Matrix m = new Matrix();
         m.setScale(bw / tvW, bh / tvH, cx, cy);

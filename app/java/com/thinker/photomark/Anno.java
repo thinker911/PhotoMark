@@ -24,6 +24,7 @@ public class Anno {
     public float stroke = 0.006f;      // 相对短边
     public String text = "";           // 文字标注内容
     public String value = "";          // 尺寸线数值
+    public float scale = 1f;           // 文字字号倍数（拖大小点调整）
     public List<PointF> path;          // 画笔轨迹
     public float tipX = -1, tipY = -1;   // 文字标注箭头尖端（归一化，-1 表示未设置）
 
@@ -38,9 +39,12 @@ public class Anno {
         return Math.max(11f, Math.min(w, h) * 0.045f);
     }
 
+    /** 实际字号：基础字号 × 本标注的缩放倍数 */
+    public float sizeOf(float w, float h) { return textSize(w, h) * scale; }
+
     /** 文字框矩形（像素），由文字内容自适应 */
     public RectF textRect(float w, float h) {
-        float size = textSize(w, h);
+        float size = sizeOf(w, h);
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTextSize(size);
         String body = text == null || text.isEmpty() ? "文字" : text;
@@ -72,6 +76,7 @@ public class Anno {
             o.put("x1", x1); o.put("y1", y1); o.put("x2", x2); o.put("y2", y2);
             o.put("c", color); o.put("s", stroke);
             o.put("tx", text == null ? "" : text); o.put("v", value == null ? "" : value);
+            o.put("sc", scale);
             if (type == TEXT && tipX >= 0) { o.put("ax", tipX); o.put("ay", tipY); }
             if (path != null) {
                 JSONArray a = new JSONArray();
@@ -92,6 +97,7 @@ public class Anno {
         a.stroke = (float) o.optDouble("s", 0.006);
         a.text = o.optString("tx");
         a.value = o.optString("v");
+        a.scale = (float) o.optDouble("sc", 1);
         if (o.has("ax")) { a.tipX = (float) o.optDouble("ax"); a.tipY = (float) o.optDouble("ay"); }
         if (a.type == TEXT) {
             JSONArray c2 = o.optJSONArray("c2");
@@ -223,7 +229,7 @@ public class Anno {
         if (type == PEN) return out;
         if (type == TEXT) {
             RectF r = textRect(w, h);
-            out.add(new PointF(r.centerX(), r.top - textSize(w, h) * 1.15f));
+            out.add(new PointF(r.centerX(), r.top - sizeOf(w, h) * 1.15f));
             if (box && tipX >= 0) out.add(new PointF(tipX * w, tipY * h));
             return out;
         }
@@ -374,24 +380,33 @@ public class Anno {
     }
 
     private void drawLabel(Canvas c, Paint p, float ax, float ay, float bx, float by, float w, float h) {
-        if (value == null || value.isEmpty()) return;
+        String txt = value == null ? "" : value;
+        if (txt.isEmpty()) txt = String.format("%.0f", Math.hypot(bx - ax, by - ay) / Math.min(w, h) * 100f);
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setColor(color);
         t.setTextSize(Math.min(w, h) * 0.045f);
         t.setTextAlign(Paint.Align.CENTER);
         float mx = (ax + bx) / 2, my = (ay + by) / 2;
         float off = Math.min(w, h) * 0.035f;
-        float tw = t.measureText(value);
+        float tw = t.measureText(txt);
         float th = t.getTextSize();
         boolean below = my + off + th > h;
         float ty = below ? my - off : my + off + th * 0.6f;
-        float tx = Math.max(tw / 2 + 6, Math.min(w - tw / 2 - 6, mx));
+        float tx = Math.max(tw / 2 + th * 0.4f, Math.min(w - tw / 2 - th * 0.4f, mx));
+        ty = Math.max(th * 1.05f, Math.min(h - th * 0.3f, ty));
+        // 底色＝线的颜色，文字用反差色（深底白字 / 亮底黑字）
         t.setStyle(Paint.Style.FILL);
-        t.setColor(0xCC0C0F14);
+        t.setColor(color);
         c.drawRoundRect(new RectF(tx - tw / 2 - th * 0.3f, ty - th * 0.95f,
                 tx + tw / 2 + th * 0.3f, ty + th * 0.25f), th * 0.35f, th * 0.35f, t);
-        t.setColor(color);
-        c.drawText(value, tx, ty - th * 0.22f, t);
+        t.setColor(contrastOn(color));
+        c.drawText(txt, tx, ty - th * 0.22f, t);
+    }
+
+    /** 与给定底色反差最大的文字色 */
+    public static int contrastOn(int bg) {
+        int r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
+        double lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+        return lum > 0.6 ? 0xFF0C0F14 : 0xFFFFFFFF;
     }
 
     /** 弧形圆角：四角用弧线过渡 */
@@ -403,7 +418,7 @@ public class Anno {
 
     private void drawTextBox(Canvas c, float w, float h) {
         RectF r = textRect(w, h);
-        float size = textSize(w, h);
+        float size = sizeOf(w, h);
         float rad = Math.max(7f, size * 0.62f);
 
         Paint s = new Paint(Paint.ANTI_ALIAS_FLAG);

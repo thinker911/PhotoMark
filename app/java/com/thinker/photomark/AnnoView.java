@@ -41,6 +41,8 @@ public class AnnoView extends View {
     private float handleX2, handleY2;   // 拖大小前的终点（归一化），按下时记一份
     private boolean movedFar;     // 本次手势是否超过阈值
     private boolean hitTextBody;  // 按下位置是否落在文字框本体上（连线/箭头不算）
+    private boolean wasSelected;  // 按下时这个标注本来就已选中（再点一次才改文字）
+    private float scaleStart, distStart;   // 文字缩放拖动起点
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
     private float downX, downY, lastX, lastY;
     private float downRawX, downRawY;
@@ -266,6 +268,12 @@ public class AnnoView extends View {
                         handleIdx = hi;
                         handleX2 = selected.x2;
                         handleY2 = selected.y2;
+                        if (selected.type == Anno.TEXT) {
+                            scaleStart = selected.scale;
+                            RectF br = selected.bounds(r.width(), r.height());
+                            distStart = Math.max(8f, (float) Math.hypot(x - r.left - br.centerX(),
+                                    y - r.top - br.centerY()));
+                        }
                         return true;
                     }
                 }
@@ -279,6 +287,7 @@ public class AnnoView extends View {
                 }
                 if (hit != null) {
                     hitTextBody = hit.textBodyContains(x - r.left, y - r.top, r.width(), r.height());
+                    wasSelected = (selected == hit);
                     selected = hit;
                     if (listener != null) listener.onSelectionChanged(true);
                     pushUndo();
@@ -321,7 +330,11 @@ public class AnnoView extends View {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
-                    if (selected.type == Anno.TEXT || selected.type == Anno.PEN) {
+                    if (selected.type == Anno.TEXT && handleIdx == 0) {
+                        RectF br = selected.bounds(rr.width(), rr.height());
+                        float d = (float) Math.hypot(x - rr.left - br.centerX(), y - rr.top - br.centerY());
+                        selected.scale = Math.max(0.4f, Math.min(4.5f, scaleStart * d / distStart));
+                    } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, y - rr.top, rr.width(), rr.height());
                     } else {
                         // 单个大小点：按位移改终点，起点/对角保持不动
@@ -363,8 +376,9 @@ public class AnnoView extends View {
                     if (!movedFar) {
                         // 未移动 → 视为点击：文字标注进入改文字
                         if (!undo.isEmpty()) undo.remove(undo.size() - 1);  // 此次没改动，撤销栈不要留空壳
-                        // 只有点在文字框本体上才进改文字；点连线/箭头只是选中
-                        if (selected.type == Anno.TEXT && hitTextBody && listener != null) {
+                        // 第一次点是选中，再点一次（且点在文字框本体上）才进改文字
+                        if (selected.type == Anno.TEXT && hitTextBody && wasSelected
+                                && listener != null) {
                             listener.onRequestText(selected, true);
                         }
                     }
@@ -375,11 +389,38 @@ public class AnnoView extends View {
                 }
                 if (active != null) {
                     if (active.type == Anno.TEXT) {
-                        // 拖动过阈值才创建；单击视为误触，丢弃
+                        // 单击屏幕就落一个文字点并立刻弹输入框（不再要求先拖动）
                         Anno created = active;
+                        if (!movedFar) {
+                            float off = Anno.textSize(r.width(), r.height()) * 2.4f;
+                            created.y1 = Math.max(0.03f, created.tipY - off / r.height());
+                        }
                         active = null;
                         activeVisible = true;
-                        if (movedFar && listener != null) listener.onRequestText(created, false);
+                        if (listener != null) listener.onRequestText(created, false);
+                        invalidate();
+                        return true;
+                    }
+                    if (active.type == Anno.PEN) {
+                        // 画笔：轨迹太短才算误触，有轨迹就一定要留下
+                        Anno created = active;
+                        active = null;
+                        if (created.path == null || created.path.size() < 2) {
+                            invalidate();
+                            return true;
+                        }
+                        float l = 0f;
+                        created.x1 = created.x2 = created.path.get(0).x;
+                        created.y1 = created.y2 = created.path.get(0).y;
+                        for (PointF p : created.path) {
+                            created.x1 = Math.min(created.x1, p.x); created.x2 = Math.max(created.x2, p.x);
+                            created.y1 = Math.min(created.y1, p.y); created.y2 = Math.max(created.y2, p.y);
+                            l += 1;
+                        }
+                        if (l < 2f) { invalidate(); return true; }
+                        pushUndo();
+                        annos.add(created);
+                        if (listener != null) listener.onChanged();
                         invalidate();
                         return true;
                     }

@@ -43,6 +43,7 @@ public class AnnoView extends View {
     private boolean hitTextBody;  // 按下位置是否落在文字框本体上（连线/箭头不算）
     private boolean wasSelected;  // 按下时这个标注本来就已选中（再点一次才改文字）
     private float scaleStart, distStart;   // 文字缩放拖动起点
+    private boolean noDrag;       // 文字工具下：只认单击，任何滑动都不生效
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
     private float downX, downY, lastX, lastY;
     private float downRawX, downRawY;
@@ -254,6 +255,7 @@ public class AnnoView extends View {
                 downX = lastX = nx(x); downY = lastY = ny(y);
                 downRawX = x; downRawY = y;
                 movedFar = false;
+                noDrag = (tool == Anno.TEXT);
 
                 // 1) ✕ 角标
                 if (selected != null && hitClose(x, y, r)) {
@@ -328,6 +330,7 @@ public class AnnoView extends View {
             }
             case MotionEvent.ACTION_MOVE: {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
+                if (noDrag) return true;    // 文字工具：滑动一律不处理
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
@@ -389,6 +392,11 @@ public class AnnoView extends View {
                 }
                 if (active != null) {
                     if (active.type == Anno.TEXT) {
+                        if (movedFar) {     // 滑动了就当作误触，什么都不建
+                            active = null;
+                            invalidate();
+                            return true;
+                        }
                         // 单击屏幕就落一个文字点并立刻弹输入框（不再要求先拖动）
                         Anno created = active;
                         if (!movedFar) {

@@ -501,18 +501,39 @@ public class Anno {
         float l = Math.min(x1, x2) * w, t = Math.min(y1, y2) * h;
         float r = Math.max(x1, x2) * w, b = Math.max(y1, y2) * h;
         if (r - l < 4 || b - t < 4) return;
-        float cell = Math.max(10f, Math.min(w, h) / 42f);
+        // 更密集：短边约切 100 格（原来 42 格）
+        float base = Math.max(5f, Math.min(w, h) / 100f);
         Paint p = new Paint();
         p.setFilterBitmap(false);
-        for (float y = t; y < b; y += cell) {
-            for (float x = l; x < r; x += cell) {
-                int px = (int) (x / w * src.getWidth());
-                int py = (int) (y / h * src.getHeight());
-                px = Math.max(0, Math.min(src.getWidth() - 1, px));
-                py = Math.max(0, Math.min(src.getHeight() - 1, py));
+        int srcW = src.getWidth(), srcH = src.getHeight();
+        int gy = 0;
+        for (float y = t; y < b; y += base) {
+            int gx = 0;
+            for (float x = l; x < r; ) {
+                int hs = mix(gx, gy);
+                // 每格宽高都带随机抖动 0.7~1.5 倍，块大小不再整齐
+                float cw = Math.min(r - x, base * (0.7f + (hs & 7) * 0.11f));
+                float ch = Math.min(b - y, base * (0.7f + ((hs >> 3) & 7) * 0.11f));
+                // 取样点随机偏移，颜色错乱
+                float jx = (((hs >> 6) & 7) - 3.5f) / 3.5f * base * 0.45f;
+                float jy = (((hs >> 9) & 7) - 3.5f) / 3.5f * base * 0.45f;
+                int px = (int) ((x + cw / 2f + jx) / w * srcW);
+                int py = (int) ((y + ch / 2f + jy) / h * srcH);
+                px = Math.max(0, Math.min(srcW - 1, px));
+                py = Math.max(0, Math.min(srcH - 1, py));
                 p.setColor(src.getPixel(px, py));
-                c.drawRect(x, y, Math.min(x + cell, r), Math.min(y + cell, b), p);
+                c.drawRect(x, y, x + cw, y + ch, p);
+                x += cw;
+                gx++;
             }
+            gy++;
         }
+    }
+
+    /** 坐标散列：同一格每次都得到同一个随机值，预览和导出结果一致 */
+    private static int mix(int x, int y) {
+        int h = x * 374761393 + y * 668265263;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return h ^ (h >>> 16);
     }
 }

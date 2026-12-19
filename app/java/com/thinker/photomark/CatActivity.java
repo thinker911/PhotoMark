@@ -24,6 +24,7 @@ public class CatActivity extends Activity {
     private boolean multi;
     private final java.util.Set<String> checked = new java.util.HashSet<>();
     private ImageView topDelete;
+    private ImageView multiIcon;
 
     private final List<Store.Group> order = new ArrayList<>();
     private final List<Row> rows = new ArrayList<>();
@@ -50,6 +51,13 @@ public class CatActivity extends Activity {
         if (topDelete == null) return;
         topDelete.setImageBitmap(Icons.make(this, Icons.TRASH,
                 checked.isEmpty() ? 0x8CFF5D5D : 0xFFFF5D5D, dp(21)));
+    }
+
+    /** 多选图标：常态空心圆，进入多选后描边变天青 */
+    private void syncMultiIcon() {
+        if (multiIcon == null) return;
+        multiIcon.setImageBitmap(Icons.make(this, Icons.CIRCLE,
+                multi ? 0xFF38C6F4 : 0xFFF2F6F9, dp(21)));
     }
 
     private ImageView topIcon(int icon, Runnable r) {
@@ -87,7 +95,13 @@ public class CatActivity extends Activity {
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         top.addView(topIcon(Icons.PLUS, this::promptNew));
-        top.addView(topIcon(Icons.CHECK, () -> { multi = !multi; if (!multi) checked.clear(); render(); }));
+        multiIcon = topIcon(Icons.CIRCLE, () -> {
+            multi = !multi;
+            if (!multi) checked.clear();
+            render();
+        });
+        top.addView(multiIcon);
+        syncMultiIcon();
         topDelete = new ImageView(this);
         topDelete.setPadding(dp(9), dp(9), dp(9), dp(9));
         topDelete.setOnClickListener(v -> batchDelete());
@@ -112,6 +126,7 @@ public class CatActivity extends Activity {
         order.clear();
         order.addAll(Store.groups());
         syncTopDelete();
+        syncMultiIcon();
 
         if (order.isEmpty()) {
             TextView empty = new TextView(this);

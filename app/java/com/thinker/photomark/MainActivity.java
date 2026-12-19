@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private View selectBar;
     private ImageView selectAllIcon;
     private final Set<String> selected = new HashSet<>();
+    private TextView shotSub;
     private GridAdapter adapter;
     private List<Store.Photo> current = new ArrayList<>();
     private long lastBackTime;
@@ -93,6 +94,14 @@ public class MainActivity extends Activity {
         grabShotIfAny();
         ui.postDelayed(() -> AutoBackup.checkOnOpen(this, this::reload), 1200);
         recoverCaptureIfAny();
+        syncShotCard();
+    }
+
+    /** 首页「拍照标注」副标题跟着「调用系统相机」开关走 */
+    private void syncShotCard() {
+        if (shotSub == null) return;
+        boolean sys = getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", true);
+        shotSub.setText(sys ? "系统相机拍摄，返回后自动进编辑" : "App 内置相机拍摄，返回后自动进编辑");
     }
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -306,6 +315,7 @@ public class MainActivity extends Activity {
         s.setTextColor(0xFF8A97A3);
         s.setTextSize(10.5f);
         s.setPadding(0, dp(3), 0, 0);
+        if ("拍照标注".equals(title)) shotSub = s;
         col.addView(t);
         col.addView(s);
         l.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -397,7 +407,7 @@ public class MainActivity extends Activity {
 
     private void clearDataDialog() {
         PmDialog.of(this).danger()
-                .msg("App 内的照片、标注工程、分组与导出图都会被删除，相册 Pictures/PhotoMark 里的成品不受影响。此操作不可恢复。")
+                .msg("App 内的照片、标注工程、分组、导出图以及全部设置（颜色、粗细、画质、WebDAV 配置、自动备份）都会被清除；相册 Pictures/PhotoMark 里的成品不受影响。此操作不可恢复。")
                 .ok("确定", () -> {
                     Store.clearAllData();
                     selected.clear();
@@ -449,6 +459,11 @@ public class MainActivity extends Activity {
     /** 拍照：直接拉起系统相机，拍完返回后从相册取刚拍的那张（这台机器上唯一可靠的链路） */
     private void takePhoto() {
         deleteOriginalWanted = true;
+        // 设置里关掉「调用系统相机」时直接进内置相机
+        if (!getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", true)) {
+            startActivityForResult(new Intent(this, CameraActivity.class), REQ_CAMERA);
+            return;
+        }
         lastMediaId = maxImageId();
         pendingShootAt = System.currentTimeMillis();
         getSharedPreferences("pm", MODE_PRIVATE).edit()
@@ -1353,16 +1368,19 @@ public class MainActivity extends Activity {
         if (mark != null) return;
         FrameLayout box = new FrameLayout(this);
         box.setTag("selmark");
+        // 只留一圈细描边，不给照片压色
         View ov = new View(this);
-        ov.setBackground(round(0x6638C6F4, dp(14), dp(2), 0xFF38C6F4));
+        ov.setBackground(round(0x00000000, dp(14), Math.max(2, dp(1.5f)), 0xFF38C6F4));
         box.addView(ov, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        TextView ck = new TextView(this);
-        ck.setText("✓");
-        ck.setTextColor(0xFF05222E);
-        ck.setTextSize(14);
-        ck.setGravity(Gravity.CENTER);
-        ck.setBackground(round(0xFF38C6F4, dp(11), 0, 0));
+        // 与分类管理多选同款：实心圆 + 矢量勾
+        GradientDrawable cir = new GradientDrawable();
+        cir.setShape(GradientDrawable.OVAL);
+        cir.setColor(0xFF38C6F4);
+        ImageView ck = new ImageView(this);
+        ck.setBackground(cir);
+        ck.setImageBitmap(Icons.make(this, Icons.CHECK, 0xFF04202B, dp(13)));
+        ck.setPadding(dp(4.5f), dp(4.5f), dp(4.5f), dp(4.5f));
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22));
         clp.gravity = Gravity.TOP | Gravity.RIGHT;
         clp.setMargins(0, dp(6), dp(6), 0);

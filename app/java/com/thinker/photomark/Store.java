@@ -194,6 +194,9 @@ public class Store {
         deleteTree(new File(root(CTX), "export"));
         new File(root(CTX), "photos.json").delete();
         groupFile().delete();
+        // 设置也一起清（颜色/粗细/画质/WebDAV/自动备份/授权标记…），回到全新安装状态
+        CTX.getSharedPreferences("pm", android.content.Context.MODE_PRIVATE)
+                .edit().clear().apply();
     }
 
     private static void deleteTree(File f) {

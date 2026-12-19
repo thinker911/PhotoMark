@@ -727,8 +727,15 @@ public class CameraActivity extends Activity {
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
             b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
-            shotAspect = (rootF != null && rootF.getHeight() > 0)
-                    ? (float) rootF.getWidth() / (float) rootF.getHeight() : 0f;
+            // 成片要按「实际取景框」的比例裁，而不是整块窗口：窗口还包括顶栏和底部控制区，
+            // 用窗口比例会裁得比看到的更宽，于是取景看着比成片“放大”了一圈
+            if (tv != null && tv.getHeight() > 0) {
+                shotAspect = (float) tv.getWidth() / (float) tv.getHeight();
+            } else if (rootF != null && rootF.getHeight() > 0) {
+                shotAspect = (float) rootF.getWidth() / (float) rootF.getHeight();
+            } else {
+                shotAspect = 0f;
+            }
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
             bg.postDelayed(() -> {
                 if (taking) {

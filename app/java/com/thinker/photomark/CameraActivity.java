@@ -672,38 +672,36 @@ public class CameraActivity extends Activity {
 
         float bw = previewSize.getWidth(), bh = previewSize.getHeight();
         int rot = effectiveRot();
-
-        // 取景框固定成照片比例（竖屏 3:4），夹在顶栏与底栏之间，水平铺满
-        float dispAspect = picAspectP > 0.05f ? picAspectP : 0.75f;
         int topH = topBar == null ? 0 : topBar.getHeight();
-        int botH = bottomBar == null ? 0 : bottomBar.getHeight();
-        int availH = Math.max(1, vh - topH - botH);
 
+        // 取景铺满：顶栏以下整块区域全宽全高，倍数条与快门浮在画面上，不再占掉取景高度
         int tvW = vw;
-        int tvH = Math.round(vw / dispAspect);
-        if (tvH > availH) { tvH = Math.max(1, availH); tvW = Math.round(availH * dispAspect); }
-
+        int tvH = Math.max(1, vh - topH);
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(tvW, tvH);
         flp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        flp.topMargin = topH + (availH - tvH) / 2;
+        flp.topMargin = topH;
         tv.setLayoutParams(flp);
         if (frame != null) {
-            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(tvW + dp(2), tvH + dp(2));
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(tvW, tvH);
             blp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            blp.topMargin = Math.max(0, flp.topMargin - dp(1));
+            blp.topMargin = topH;
             frame.setLayoutParams(blp);
         }
 
-        // TextureView 默认把缓冲拉伸铺满自身，所以必须用矩阵把内容按「缓冲真实比例」
-        // 等比铺满再居中裁切；缓冲比例和取景框不一致时也不会被压扁（上一版就栽在这）
-        float srcAspect = bw / bh;
-        float dw = Math.max(tvW, tvH * srcAspect);
-        float dh = dw / srcAspect;
+        // TextureView 默认把缓冲非等比拉伸铺满自身，所以矩阵要三步走：
+        // ① 先抵消默认拉伸（让画面回到缓冲的真实比例）② 旋转 ③ 统一倍率等比铺满
+        // 每一步都绕视图中心，顺序错了就会像上一版那样被拉成一条横带
+        boolean swap = (rot % 180) != 0;
+        float k = swap
+                ? Math.max(tvW / bh, tvH / bw)
+                : Math.max(tvW / bw, tvH / bh);
+        float cx = tvW / 2f, cy = tvH / 2f;
         Matrix m = new Matrix();
-        if (rot != 0) m.postRotate(rot, tvW / 2f, tvH / 2f);
-        m.postScale(dw / tvW, dh / tvH, tvW / 2f, tvH / 2f);
+        m.setScale(bw / tvW, bh / tvH, cx, cy);
+        if (rot != 0) m.postRotate(rot, cx, cy);
+        m.postScale(k, k, cx, cy);
         if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
-            m.postScale(-1f, 1f, tvW / 2f, tvH / 2f);
+            m.postScale(-1f, 1f, cx, cy);
         }
         tv.setTransform(m);
     }

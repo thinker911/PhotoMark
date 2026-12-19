@@ -55,7 +55,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private PreviewView previewView;
     private View frameView;
     private LinearLayout topBar, bottomBar, zoomRow;
-    private View flashBtn;
+    private final java.util.List<View> spinViews = new java.util.ArrayList<>();
+    private final java.util.HashMap<View, int[]> spinSize = new java.util.HashMap<>();
+    private TextView flashBtn;
 
     private ProcessCameraProvider provider;
     private Preview preview;
@@ -159,32 +161,22 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         TextView cancel = pill("取消", 0xFFF2F6F9, 0x66000000);
         cancel.setOnClickListener(v -> { setResult(RESULT_CANCELED); finish(); });
         top.addView(cancel);
+        spin(cancel);
 
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        FrameLayout flashPill = new FrameLayout(this);
-        GradientDrawable fbg = new GradientDrawable();
-        fbg.setColor(0x66000000);
-        fbg.setCornerRadius(dp(14));
-        flashPill.setBackground(fbg);
-        flashPill.setPadding(dp(10), dp(8), dp(10), dp(8));
-        final android.widget.ImageView flashIcon = new android.widget.ImageView(this);
-        flashIcon.setImageDrawable(new BoltDrawable(0x8CF2F6F9));
-        FrameLayout.LayoutParams fip = new FrameLayout.LayoutParams(dp(18), dp(18));
-        fip.gravity = Gravity.CENTER;
-        flashPill.addView(flashIcon, fip);
-        flashPill.setOnClickListener(v -> {
+        flashBtn = pill("闪光灯 关", 0xFFF2F6F9, 0x66000000);
+        flashBtn.setOnClickListener(v -> {
             flashOn = !flashOn;
-            flashIcon.setImageDrawable(new BoltDrawable(flashOn ? 0xFFFFD54A : 0x8CF2F6F9));
+            flashBtn.setText(flashOn ? "闪光灯 开" : "闪光灯 关");
             if (imageCapture != null) {
                 imageCapture.setFlashMode(flashOn
                         ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF);
             }
         });
-        flashPill.setContentDescription("闪光灯");
-        flashBtn = flashPill;
         top.addView(flashBtn);
+        spin(flashBtn);
 
         TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
         rot.setOnClickListener(v -> {
@@ -196,6 +188,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rotp.leftMargin = dp(8);
         top.addView(rot, rotp);
+        spin(rot);
 
         TextView flip = pill("切换", 0xFFF2F6F9, 0x66000000);
         flip.setOnClickListener(v -> {
@@ -208,6 +201,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.leftMargin = dp(8);
         top.addView(flip, flp);
+        spin(flip);
 
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -312,12 +306,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         lp.topMargin = centerY - lh / 2;
         previewView.setLayoutParams(lp);
-        if (chrome != null) {
-            boolean cswap = (uiDeg % 180) != 0;
-            FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cswap ? vh : vw, cswap ? vw : vh);
-            cp.gravity = Gravity.CENTER;
-            chrome.setLayoutParams(cp);
-        }
         if (frameView != null) {
             FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(lw, lh);
             fp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
@@ -326,28 +314,31 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         }
     }
 
-    /** 手绘闪电图标，免图片资源 */
-    static class BoltDrawable extends android.graphics.drawable.Drawable {
-        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        BoltDrawable(int color) {
-            p.setColor(color);
-            p.setStyle(android.graphics.Paint.Style.FILL);
+    /** 登记一个「原地旋转」控件：位置不动，只按朝向把内容转一下 */
+    private void spin(View v) {
+        if (v == null || spinSize.containsKey(v)) return;
+        int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        v.measure(spec, spec);
+        spinSize.put(v, new int[]{v.getMeasuredWidth(), v.getMeasuredHeight()});
+        spinViews.add(v);
+    }
+
+    /** 每个胶囊就地绕自身中心旋转；转 90/270 时外框宽高互换，保证不被裁、不变形 */
+    private void applySpin() {
+        boolean sw = (uiDeg % 180) != 0;
+        for (View v : spinViews) {
+            int[] sz = spinSize.get(v);
+            if (sz == null || v.getLayoutParams() == null) continue;
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            int nw = sw ? sz[1] : sz[0];
+            int nh = sw ? sz[0] : sz[1];
+            if (lp.width != nw || lp.height != nh) {
+                lp.width = nw;
+                lp.height = nh;
+                v.setLayoutParams(lp);
+            }
+            v.setRotation(uiDeg);
         }
-        @Override public void draw(android.graphics.Canvas c) {
-            android.graphics.Rect b = getBounds();
-            float s = Math.min(b.width(), b.height()) / 24f;
-            float ox = b.left + (b.width() - 24 * s) / 2f;
-            float oy = b.top + (b.height() - 24 * s) / 2f;
-            float[][] pts = {{13, 2}, {4, 14}, {11, 14}, {9, 22}, {20, 9}, {13, 9}};
-            android.graphics.Path path = new android.graphics.Path();
-            path.moveTo(ox + pts[0][0] * s, oy + pts[0][1] * s);
-            for (int i = 1; i < pts.length; i++) path.lineTo(ox + pts[i][0] * s, oy + pts[i][1] * s);
-            path.close();
-            c.drawPath(path, p);
-        }
-        @Override public void setAlpha(int a) { p.setAlpha(a); }
-        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private TextView pill(String text, int color, int bgColor) {
@@ -463,6 +454,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private void buildZoomChips() {
         if (zoomRow == null) return;
         zoomRow.removeAllViews();
+        spinViews.removeIf(v -> v.getParent() == null);
         float shown = zoomRatio;
         for (float f : zoomPresets) {
             if (f < 1f && !canWide()) continue;
@@ -501,6 +493,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             final float z = f;
             touch.setOnClickListener(v -> setDisplayZoom(z));
             zoomRow.addView(touch);
+            spin(touch);
         }
     }
 
@@ -527,8 +520,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
-        // 文字与胶囊跟着手机真实朝向转，横屏时整体 90/270，读起来是正的
-        // 文字/胶囊：整层按手机真实朝向转，横屏时横排显示、字是正的
+        // 文字/胶囊只转自己、不搬位置：角度跟随手机真实朝向
         uiDeg = (base * 90 + manualRot) % 360;
         try {
             if (preview != null) preview.setTargetRotation(0);
@@ -536,8 +528,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             if (imageCapture != null) imageCapture.setTargetRotation(base);
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
-            if (chrome != null) chrome.setRotation(uiDeg);
             PmToast.rotation = uiDeg;
+            applySpin();
         } catch (Throwable ignored) { }
         layoutFrame();
     }

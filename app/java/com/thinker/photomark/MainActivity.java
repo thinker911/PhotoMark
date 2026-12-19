@@ -1232,13 +1232,34 @@ public class MainActivity extends Activity {
             if (thumbs.get(p.id) != null || thumbLoading.contains(p.id)) continue;
             thumbLoading.add(p.id);
             thumbPool.execute(() -> {
+                Bitmap b = null;
                 try {
-                    Bitmap b = thumbs.get(p.id);
+                    b = thumbs.get(p.id);
                     if (b == null) { b = Store.loadThumb(p, Store.THUMB_SIDE); if (b != null) thumbs.put(p.id, b); }
                 } catch (Exception ignored) {
                 } finally { thumbLoading.remove(p.id); }
+                // 预热是这条线程解出来的：必须自己把等着的格子填上，
+                // 否则格子会一直空着，直到切分组重新绑定
+                deliverThumb(p.id, b);
             });
         }
+    }
+
+    /** 把解好的缩略图回填给等它的格子（主线程），并丢掉已经复用的 View */
+    private void deliverThumb(final String id, final Bitmap b) {
+        if (b == null) { synchronized (thumbWait) { thumbWait.remove(id); } return; }
+        java.util.List<java.lang.ref.WeakReference<ImageView>> waiters;
+        synchronized (thumbWait) { waiters = thumbWait.remove(id); }
+        if (waiters == null || waiters.isEmpty()) return;
+        ui.post(() -> {
+            for (java.lang.ref.WeakReference<ImageView> w : waiters) {
+                ImageView v = w.get();
+                if (v != null && id.equals(v.getTag())) {
+                    fitMode(v, b);
+                    v.setImageBitmap(b);
+                }
+            }
+        });
     }
 
     /** 缩略图后台解码，避免切换分组时主线程读盘造成卡顿 */
@@ -1273,18 +1294,7 @@ public class MainActivity extends Activity {
             }
             final Bitmap fb = b;
             thumbLoading.remove(p.id);
-            java.util.List<java.lang.ref.WeakReference<ImageView>> waiters;
-            synchronized (thumbWait) { waiters = thumbWait.remove(p.id); }
-            if (fb == null || waiters == null) return;
-            ui.post(() -> {
-                for (java.lang.ref.WeakReference<ImageView> w : waiters) {
-                    ImageView v = w.get();
-                    if (v != null && p.id.equals(v.getTag())) {
-                        fitMode(v, fb);
-                        v.setImageBitmap(fb);
-                    }
-                }
-            });
+            deliverThumb(p.id, fb);
         });
     }
 

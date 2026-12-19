@@ -20,6 +20,7 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
@@ -76,6 +77,27 @@ public class CameraActivity extends Activity {
     private int facing = CameraCharacteristics.LENS_FACING_BACK;
     private int sensorOrientation = 90;
     private Rect activeArray;
+    private String lastPreviewDiag = "";
+
+    /** 只读诊断：记录相机实际回报的视野裁剪区域与变焦值，不参与任何成像逻辑 */
+    private void recordCaptureDiag(String key, CaptureResult r) {
+        if (r == null) return;
+        try {
+            Rect c = r.get(CaptureResult.SCALER_CROP_REGION);
+            Float z = null;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                z = r.get(CaptureResult.CONTROL_ZOOM_RATIO);
+            }
+            String v = (c == null ? "null"
+                    : "[" + c.left + "," + c.top + "-" + c.right + "," + c.bottom
+                      + "] " + c.width() + "x" + c.height())
+                    + " · zoom=" + (z == null ? "null" : String.format(Locale.US, "%.3f", z));
+            if ("preview".equals(key) && v.equals(lastPreviewDiag)) return;
+            if ("preview".equals(key)) lastPreviewDiag = v;
+            getSharedPreferences("camera_diag", MODE_PRIVATE).edit()
+                    .putString(key, v).apply();
+        } catch (Throwable ignored) { }
+    }
     private float maxZoom = 1f;
     private float minZoom = 1f;
     private boolean ratioMode = false;   // 用 CONTROL_ZOOM_RATIO（逻辑相机，可跨到超广角）
@@ -479,11 +501,22 @@ public class CameraActivity extends Activity {
 
             picSize = choosePic(js);
             previewSize = choosePreview(ps, picSize);
-            // 临时诊断：打开相机时报一次尺寸，用来核对取景与成片的视场差
-            PmToast.show(this, "预览 " + previewSize.getWidth() + "×" + previewSize.getHeight()
-                    + " · 成片 " + picSize.getWidth() + "×" + picSize.getHeight()
+            // 只读诊断：展示上一次/本次相机实际回报的裁剪区域，不改变任何成像参数
+            android.content.SharedPreferences sp =
+                    getSharedPreferences("camera_diag", MODE_PRIVATE);
+            String pv = sp.getString("preview", "等待相机回报");
+            String st = sp.getString("still", "暂无：拍一张后重开相机查看");
+            String array = activeArray == null ? "null"
+                    : activeArray.width() + "x" + activeArray.height();
+            String diag = "预览流 " + previewSize.getWidth() + "x" + previewSize.getHeight()
+                    + " · 照片 " + picSize.getWidth() + "x" + picSize.getHeight()
+                    + "\n阵列 " + array
                     + " · 帧 " + (rootF == null ? 0 : rootF.getWidth())
-                    + "×" + (rootF == null ? 0 : rootF.getHeight()), 3000);
+                    + "x" + (rootF == null ? 0 : rootF.getHeight())
+                    + "\n预览实际 " + pv
+                    + "\n拍照实际 " + st
+                    + "\n变焦模式 " + (ratioMode ? "ZOOM_RATIO" : "CROP_REGION");
+            PmToast.showCenter(this, "相机诊断（点按可关闭）", diag, 12000);
             {
                 int pw = picSize.getWidth(), ph = picSize.getHeight();
                 boolean vPort = rootF == null || rootF.getHeight() >= rootF.getWidth();
@@ -669,7 +702,13 @@ public class CameraActivity extends Activity {
                 Rect crop = cropFor(zoom);
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
-            session.setRepeatingRequest(b.build(), null, bg);
+            session.setRepeatingRequest(b.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override
+                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req,
+                                               android.hardware.camera2.TotalCaptureResult result) {
+                    recordCaptureDiag("preview", result);
+                }
+            }, bg);
             applyTransform();
         } catch (Exception ignored) { }
     }
@@ -777,7 +816,13 @@ public class CameraActivity extends Activity {
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
             b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
-            session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
+            session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override
+                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req,
+                                               android.hardware.camera2.TotalCaptureResult result) {
+                    recordCaptureDiag("still", result);
+                }
+            }, bg);
             bg.postDelayed(() -> {
                 if (taking) {
                     taking = false;

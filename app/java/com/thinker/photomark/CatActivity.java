@@ -188,7 +188,10 @@ public class CatActivity extends Activity {
             name.setTextSize(14);
             name.setSingleLine();
             name.setOnClickListener(v -> PmToast.show(this, order.get(r.slot).name));
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            nlp.rightMargin = dp(12);          // 名字和铅笔图标之间留 12dp，不贴着
+            row.addView(name, nlp);
             r.name = name;
 
             ImageView pencil = new ImageView(this);

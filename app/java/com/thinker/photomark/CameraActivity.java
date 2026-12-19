@@ -480,12 +480,14 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         // 成片：交给 CameraX 的 targetRotation 出正立图（已确认正确）
         int base = devRotation;                    // 0/1/2/3，由加速度计重力分量算出
         int manual = (manualRot / 90) % 4;
-        int deg = (base * 90 + manualRot) % 360;
+        // 加速度计的 r 与画面需反向补偿：r=1 要转 -90°(270)，r=3 要转 +90°
+        int deg = (((4 - base) % 4) * 90 + manualRot) % 360;
         previewDeg = deg;
         uiDeg = deg;
         try {
             if (preview != null) preview.setTargetRotation(0);
-            if (imageCapture != null) imageCapture.setTargetRotation((base + manual) % 4);
+            // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览
+            if (imageCapture != null) imageCapture.setTargetRotation(base);
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
             PmToast.rotation = deg;

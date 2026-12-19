@@ -56,7 +56,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private View frameView;
     private LinearLayout topBar, bottomBar, zoomRow;
     private final java.util.List<View> spinViews = new java.util.ArrayList<>();
-    private TextView flashBtn;
+    private View flashBtn;
 
     private ProcessCameraProvider provider;
     private Preview preview;
@@ -64,7 +64,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private Camera camera;
 
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
-    private boolean flashOn = false;
+    private int flashMode = 0;   // 0=关 1=开 2=自动
     private int manualRot = 0;
     private final int[] uiRotByBase = {0, 90, 180, 90};   // 按 devRotation 记住各方向文字角度
     // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
@@ -170,32 +170,40 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        flashBtn = pill("闪光灯 关", 0xFFF2F6F9, 0x66000000);
-        flashBtn.setOnClickListener(v -> {
-            flashOn = !flashOn;
-            flashBtn.setText(flashOn ? "闪光灯 开" : "闪光灯 关");
-            if (imageCapture != null) {
-                imageCapture.setFlashMode(flashOn
-                        ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF);
-            }
+        final FrameLayout flashPill = new FrameLayout(this);
+        GradientDrawable fbg = new GradientDrawable();
+        fbg.setColor(0x66000000);
+        fbg.setCornerRadius(dp(14));
+        flashPill.setBackground(fbg);
+        flashPill.setPadding(dp(11), dp(8), dp(11), dp(8));
+        final android.widget.ImageView flashIcon = new android.widget.ImageView(this);
+        flashIcon.setImageDrawable(new BoltDrawable(0x99C8D2DA));      // 关：灰色图标
+        FrameLayout.LayoutParams fip = new FrameLayout.LayoutParams(dp(21), dp(21));
+        fip.gravity = Gravity.CENTER;
+        flashPill.addView(flashIcon, fip);
+        final TextView flashA = new TextView(this);
+        flashA.setText("A");
+        flashA.setTextSize(9);
+        flashA.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        flashA.setTextColor(0xFF38C6F4);
+        FrameLayout.LayoutParams fap = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fap.gravity = Gravity.END | Gravity.TOP;
+        flashA.setVisibility(View.GONE);
+        flashPill.addView(flashA, fap);
+        flashPill.setContentDescription("闪光灯");
+        flashPill.setOnClickListener(v -> {
+            flashMode = (flashMode + 1) % 3;                            // 关 -> 开 -> 自动
+            boolean on = flashMode != 0;
+            flashIcon.setImageDrawable(new BoltDrawable(on ? 0xFF38C6F4 : 0x99C8D2DA));
+            flashA.setVisibility(flashMode == 2 ? View.VISIBLE : View.GONE);
+            applyFlashMode();
+            PmToast.show(CameraActivity.this,
+                    flashMode == 0 ? "闪光灯 关闭" : (flashMode == 1 ? "闪光灯 开启" : "闪光灯 自动"));
         });
+        flashBtn = flashPill;
         top.addView(flashBtn);
         spin(flashBtn);
-
-        TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
-        rot.setOnClickListener(v -> {
-            int b = devRotation;
-            uiRotByBase[b] = (uiRotByBase[b] + 90) % 360;
-            getSharedPreferences("cam", MODE_PRIVATE).edit()
-                    .putInt("ui" + b, uiRotByBase[b]).apply();
-            applyPreviewRotation();
-            PmToast.show(this, "本方向文字角度 " + uiRotByBase[b] + "°");
-        });
-        LinearLayout.LayoutParams rotp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rotp.leftMargin = dp(8);
-        top.addView(rot, rotp);
-        spin(rot);
 
         TextView flip = pill("切换", 0xFFF2F6F9, 0x66000000);
         flip.setOnClickListener(v -> {
@@ -337,7 +345,43 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     /** 只在原位置绕中心转，不改尺寸、不搬位置；父容器放开裁剪以免边缘被切 */
     private void applySpin() {
-        for (View v : spinViews) v.setRotation(uiDeg);
+        for (View v : spinViews) {
+            v.animate().rotation(uiDeg).setDuration(220)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+    }
+
+    private void applyFlashMode() {
+        try {
+            if (imageCapture != null) {
+                imageCapture.setFlashMode(flashMode == 1 ? ImageCapture.FLASH_MODE_ON
+                        : (flashMode == 2 ? ImageCapture.FLASH_MODE_AUTO : ImageCapture.FLASH_MODE_OFF));
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    /** 手绘闪电图标 */
+    static class BoltDrawable extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        BoltDrawable(int color) {
+            p.setColor(color);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float s = Math.min(b.width(), b.height()) / 24f;
+            float ox = b.left + (b.width() - 24 * s) / 2f;
+            float oy = b.top + (b.height() - 24 * s) / 2f;
+            float[][] pts = {{13, 2}, {4, 14}, {11, 14}, {9, 22}, {20, 9}, {13, 9}};
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(ox + pts[0][0] * s, oy + pts[0][1] * s);
+            for (int i = 1; i < pts.length; i++) path.lineTo(ox + pts[i][0] * s, oy + pts[i][1] * s);
+            path.close();
+            c.drawPath(path, p);
+        }
+        @Override public void setAlpha(int a) { p.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private TextView pill(String text, int color, int bgColor) {
@@ -410,7 +454,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
             imageCapture = new ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .setFlashMode(flashOn ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF)
+                    .setFlashMode(flashMode == 1 ? ImageCapture.FLASH_MODE_ON
+                            : (flashMode == 2 ? ImageCapture.FLASH_MODE_AUTO : ImageCapture.FLASH_MODE_OFF))
                     .build();
 
             // 预览与拍照都保持同一个默认视场（4:3），PreviewView 只做 FILL_CENTER 显示裁剪，

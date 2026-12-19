@@ -58,11 +58,9 @@ public class CatActivity extends Activity {
     private void syncAddIcon() {
         if (addIcon == null) return;
         if (multi) {
-            boolean all = !order.isEmpty() && checked.size() >= order.size();
-            addIcon.setImageBitmap(Icons.make(this, Icons.CHECK_ALL,
-                    all ? Theme.ACCENT : Theme.TEXT, dp(21)));
+            addIcon.setImageBitmap(Icons.make(this, Icons.CHECK_ALL, Theme.ACCENT, dp(21)));
         } else {
-            addIcon.setImageBitmap(Icons.make(this, Icons.PLUS, Theme.TEXT, dp(21)));
+            addIcon.setImageBitmap(Icons.make(this, Icons.PLUS, Theme.ACCENT, dp(21)));
         }
     }
 
@@ -147,7 +145,12 @@ public class CatActivity extends Activity {
                 case android.view.MotionEvent.ACTION_POINTER_DOWN:
                 case android.view.MotionEvent.ACTION_MOVE:
                     for (int i = 0; i < n; i++) markRowAt(ev.getX(i), ev.getY(i));
-                    autoScrollByTouch(ev.getY(0));
+                    startEdgeScroll(ev.getY(0));
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                case android.view.MotionEvent.ACTION_POINTER_UP:
+                    stopEdgeScroll();
                     break;
                 default:
                     break;
@@ -184,13 +187,34 @@ public class CatActivity extends Activity {
         }
     }
 
-    /** 手指贴近上下边缘时轻微滚动，方便一路滑到底 */
-    private void autoScrollByTouch(float y) {
+    // ---- 双指滑选时的边缘自动滚动：停在下边界就一直滚，不设条数上限 ----
+    private final android.os.Handler edgeHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private int edgeDy = 0;
+    private boolean edgeRunning = false;
+    private final Runnable edgeTick = new Runnable() {
+        public void run() {
+            if (!edgeRunning || edgeDy == 0) { edgeRunning = false; return; }
+            sc.scrollBy(0, edgeDy);
+            edgeHandler.postDelayed(this, 16);
+        }
+    };
+
+    /** y 落在上/下感应区就按距离给一个滚动速度，并持续滚；离开感应区就停 */
+    private void startEdgeScroll(float y) {
         int h = sc.getHeight();
         float edge = dp(72);
-        if (h <= 0) return;
-        if (y < edge) sc.scrollBy(0, -(int) ((edge - y) * 0.18f + 2));
-        else if (y > h - edge) sc.scrollBy(0, (int) ((y - (h - edge)) * 0.18f + 2));
+        if (h <= 0) { stopEdgeScroll(); return; }
+        if (y < edge) edgeDy = -(int) ((edge - y) * 0.30f + 3);
+        else if (y > h - edge) edgeDy = (int) ((y - (h - edge)) * 0.30f + 3);
+        else { stopEdgeScroll(); return; }
+        if (!edgeRunning) { edgeRunning = true; edgeHandler.post(edgeTick); }
+    }
+
+    private void stopEdgeScroll() {
+        edgeRunning = false;
+        edgeDy = 0;
+        edgeHandler.removeCallbacks(edgeTick);
     }
 
     private void render() {

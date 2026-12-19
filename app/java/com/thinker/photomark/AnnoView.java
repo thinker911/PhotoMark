@@ -226,9 +226,26 @@ public class AnnoView extends View {
         float w = r.width(), h = r.height();
         float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
         if (selected != null && selected.type == Anno.TEXT) {
-            // 文字：红叉挪到右上角外侧，给上方的大小点让位
-            float tx = b.right + gap * 0.62f, ty = b.top - gap * 0.62f;
-            if (tx + rr <= w && ty - rr >= 0) return new PointF(tx, ty);
+            // 文字：红叉放斜角外侧，避开大小点所在的那个斜角
+            PointF hp = null;
+            List<PointF> hh = selected.handles(w, h);
+            if (!hh.isEmpty()) hp = hh.get(0);
+            float g = gap * 0.62f;
+            float[][] cand = {
+                    {b.right + g, b.top - g},      // 右上
+                    {b.left - g, b.top - g},       // 左上
+                    {b.right + g, b.bottom + g},   // 右下
+                    {b.left - g, b.bottom + g},    // 左下
+            };
+            for (float[] q : cand) {
+                if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
+                if (hp != null && Math.hypot(q[0] - hp.x, q[1] - hp.y) < rr * 2.6f) continue;
+                return new PointF(q[0], q[1]);
+            }
+            if (hp != null) {
+                float tx = hp.x, ty = hp.y;
+                return new PointF(clamp(tx, m, w - m), clamp(ty, m, h - m));
+            }
         }
         // 1) 框上方（标注外面）
         if (b.top - gap - rr >= 0)

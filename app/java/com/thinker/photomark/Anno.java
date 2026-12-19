@@ -236,9 +236,23 @@ public class Anno {
         if (type == PEN) return out;
         if (type == TEXT) {
             RectF r = textRect(w, h);
-            // 大小点：与矩形同档距离，落在框正上方外侧
-            float gy = r.top - handleGap(w, h);
-            out.add(new PointF(r.centerX(), Math.max(6f, gy)));
+            // 大小点：落在框的斜对角外侧；贴边时自动换到另一个斜对角
+            float g = handleGap(w, h) * 0.72f;
+            float mg = 12f;
+            float[][] cand = {
+                    {r.right + g, r.bottom + g},   // 右下
+                    {r.left - g, r.top - g},       // 左上
+                    {r.left - g, r.bottom + g},    // 左下
+                    {r.right + g, r.top - g},      // 右上
+            };
+            float px = r.centerX(), py = Math.max(mg, r.top - handleGap(w, h));
+            for (float[] q : cand) {
+                if (q[0] >= mg && q[0] <= w - mg && q[1] >= mg && q[1] <= h - mg) {
+                    px = q[0]; py = q[1];
+                    break;
+                }
+            }
+            out.add(new PointF(px, py));
             if (box && tipX >= 0) out.add(new PointF(tipX * w, tipY * h));
             return out;
         }

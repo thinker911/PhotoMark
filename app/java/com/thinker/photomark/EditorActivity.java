@@ -66,18 +66,6 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
         for (Store.Photo p : Store.photos()) if (p.id.equals(id)) photo = p;
         if (photo == null) { finish(); return; }
 
-        // 横着拍的图（宽>高）让编辑页本身进横屏显示
-        try {
-            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-            o.inJustDecodeBounds = true;
-            android.graphics.BitmapFactory.decodeFile(photo.file().getAbsolutePath(), o);
-            if (o.outWidth > o.outHeight) {
-                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-            } else {
-                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            }
-        } catch (Throwable ignored) { }
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF0C0F14);
@@ -525,13 +513,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 if (th != out) th.recycle();
                 Store.markThumbDirty(photo.id);
             } catch (Exception ignored) { }
-            boolean toAlbum = getSharedPreferences("pm", MODE_PRIVATE).getBoolean("save_album", true);
-            if (toAlbum) {
-                Export.save(this, out, "PM_" + photo.id + "_out.jpg", tier[0]);
-                PmToast.show(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_LONG);
-            } else {
-                PmToast.show(this, "已保存（未写相册）", Toast.LENGTH_LONG);
-            }
+            Export.save(this, out, "PM_" + photo.id + "_out.jpg", tier[0]);
+            PmToast.show(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_LONG);
             finish();
         } catch (Exception e) {
             PmToast.show(this, "保存失败：" + e.getMessage(), Toast.LENGTH_LONG);

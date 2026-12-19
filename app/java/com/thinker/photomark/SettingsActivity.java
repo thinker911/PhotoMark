@@ -92,23 +92,6 @@ public class SettingsActivity extends Activity {
         camHint.setTextColor(0xFF5C6B78);
         camHint.setPadding(dp(2), dp(10), 0, dp(2));
         c0.addView(camHint);
-
-        // 编辑保存后是否同步写相册
-        LinearLayout albumRow = PmUi.row(this, "编辑后同步存相册", "", false);
-        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        arLp.topMargin = dp(18);
-        albumRow.setLayoutParams(arLp);
-        albumRow.addView(PmUi.toggle(this, sp.getBoolean("save_album", true),
-                on -> sp.edit().putBoolean("save_album", on).apply()));
-        c0.addView(albumRow);
-
-        TextView albumHint = new TextView(this);
-        albumHint.setText("开：编辑保存后同时写入相册 Pictures/PhotoMark；关：只存在 App 内，需要时再手动导出");
-        albumHint.setTextSize(12);
-        albumHint.setTextColor(0xFF5C6B78);
-        albumHint.setPadding(dp(2), dp(10), 0, dp(2));
-        c0.addView(albumHint);
         box.addView(c0);
 
         // ── 照片保存

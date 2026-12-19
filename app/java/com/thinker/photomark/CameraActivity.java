@@ -69,11 +69,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private int devRotation = 0;
     /** 只旋转预览与画框的角度：横着拿手机时画面转正，界面控件位置一律不动 */
     private int previewDeg = 0;
-    /** 文字/胶囊/提示条的角度：横着拿手机时单独补 90°，让文字横向可读 */
-    private int uiDeg = 0;
-    private int textRotationDeg = 0;
     private int shotDeg = 0;
-    private float shotAspect = FRAME_ASPECT;
     private int pendingRot = 0;
     private long pendingSince = 0;
     private android.hardware.SensorManager sensorMgr;
@@ -164,14 +160,10 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        flashBtn = pill("闪光灯\n关", 0xFFF2F6F9, 0x66000000);
-        flashBtn.setTextSize(11);
-        flashBtn.setLineSpacing(0f, 1.0f);
-        flashBtn.setGravity(Gravity.CENTER);
-        flashBtn.setPadding(dp(12), dp(5), dp(12), dp(5));
+        flashBtn = pill("闪光灯 关", 0xFFF2F6F9, 0x66000000);
         flashBtn.setOnClickListener(v -> {
             flashOn = !flashOn;
-            flashBtn.setText(flashOn ? "闪光灯\n开" : "闪光灯\n关");
+            flashBtn.setText(flashOn ? "闪光灯 开" : "闪光灯 关");
             if (imageCapture != null) {
                 imageCapture.setFlashMode(flashOn
                         ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF);
@@ -453,7 +445,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 g.setStroke(Math.max(1, dp(1)), 0x1AFFFFFF);
             }
             t.setBackground(g);
-            t.setRotation(textRotationDeg);
+            t.setRotation(previewDeg);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
             clp.gravity = Gravity.CENTER;
@@ -489,27 +481,22 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         deg = (deg + manualRot) % 360;
         previewDeg = deg;
-        // 横屏时文字另加 90°，文字才是横向的（画面已经正了，文字还得单独跟重力走）
-        uiDeg = (base == 1 || base == 3) ? (deg + 270) % 360 : deg;
-        // 文字/胶囊用独立角度：预览画面已被 CameraX 自己转正，文字要按手机朝向单独转
-        int textDeg = (base == 1) ? 270 : (base == 3) ? 90 : (base == 2) ? 180 : 0;
-        textRotationDeg = textDeg;
         try {
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
             // 顶栏文字与倍率胶囊同步转 90°，横着拿手机时文字是横的（位置不动）
             if (topBar != null) {
-                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(textDeg);
+                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(deg);
             }
             if (zoomRow != null) {
                 for (int i = 0; i < zoomRow.getChildCount(); i++) {
                     android.view.View chip = zoomRow.getChildAt(i);
                     if (chip instanceof android.view.ViewGroup && ((android.view.ViewGroup) chip).getChildCount() > 0) {
-                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(textDeg);
+                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(deg);
                     }
                 }
             }
-            PmToast.rotation = textDeg;
+            PmToast.rotation = deg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }
@@ -548,9 +535,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (taking || !bound || imageCapture == null) return;
         taking = true;
         shotDeg = previewDeg;
-        // 横着拿手机拍：成片按横向比例裁，进编辑页就是横的
-        boolean land = (devRotation == 1 || devRotation == 3);
-        shotAspect = land ? (1f / FRAME_ASPECT) : FRAME_ASPECT;
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");
@@ -588,7 +572,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private void finishShot(File f) {
         // CameraX 已写入正确方向的 EXIF；这里按取景框比例兜底裁一刀，清掉 EXIF
-        if (f != null && f.exists() && f.length() > 0) rotateFile(f, shotDeg, shotAspect);
+        if (f != null && f.exists() && f.length() > 0) rotateFile(f, shotDeg, FRAME_ASPECT);
         final boolean ok = f != null && f.exists() && f.length() > 0;
         taking = false;
         if (!ok) {

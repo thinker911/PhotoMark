@@ -514,7 +514,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         // 横屏：文字/胶囊绕原中心再转 90°（显示为横向）；竖屏：必须回到 0°
         boolean land = (base == 1 || base == 3);
         if (!land) manualRot = 0;          // 回到竖屏一律清零，保证一定回正
-        uiDeg = ((land ? deg + 90 : 0) + manualRot) % 360;
+        // 两个横屏方向要相反的角度，否则反向横拿时文字会倒 180°
+        // 两个横屏方向要相反的角度；实测这一侧要反过来，文字才是「朝下」可读
+        uiDeg = ((land ? (360 - base * 90) % 360 : 0) + manualRot) % 360;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览

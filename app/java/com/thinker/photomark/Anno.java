@@ -487,9 +487,27 @@ public class Anno {
         float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
         float mx = (ax + bx) / 2, my = (ay + by) / 2;
         float off = Math.min(w, h) * 0.035f;
-        float cy = my + off + ch / 2f;
-        if (cy + ch / 2f > h) cy = my - off - ch / 2f;
-        float cx = Math.max(cw / 2f + size * 0.2f, Math.min(w - cw / 2f - size * 0.2f, mx));
+
+        float dx = bx - ax, dy = by - ay;
+        float len = (float) Math.hypot(dx, dy);
+        float cx, cy;
+        if (len < 1f) {
+            cx = mx; cy = my;
+        } else {
+            // 沿尺寸线的法线往下方挪：水平时就是原来的正下方距离，
+            // 斜线时框边贴着线走，越接近垂直越收向中点，垂直时与中点重合
+            float nx0 = -dy / len, ny0 = dx / len;
+            float nx = ny0 < 0 ? -nx0 : nx0;
+            float ny = Math.abs(ny0);
+            float k = Math.abs(dx) / len;                       // 1＝水平，0＝垂直
+            k = Math.max(0f, Math.min(1f, (k - 0.10f) / 0.28f));
+            float sup = (Math.abs(nx) * cw + Math.abs(ny) * ch) / 2f;  // 轴对齐框在法线上的半宽
+            float d = k * (sup + off);
+            cx = mx + nx * d;
+            cy = my + ny * d;
+        }
+        float cxMin = cw / 2f + size * 0.2f, cxMax = w - cw / 2f - size * 0.2f;
+        if (cxMax < cxMin) cx = w / 2f; else cx = Math.max(cxMin, Math.min(cxMax, cx));
         cy = Math.max(ch / 2f + 2f, Math.min(h - ch / 2f - 2f, cy));
         return new RectF(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f);
     }

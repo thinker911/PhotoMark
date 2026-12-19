@@ -430,8 +430,7 @@ public class AnnoView extends View {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
-                    if (movedFar && !lifted) { lifted = true; startLiftAnim(); }
-                    float ty = y - liftPx();   // 抬到手指上方，避免挡住端点（带过渡）
+                    float ty = y;   // 拖控制点/大小点不抬升：这个点要跟手指贴合才好对位
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
                         RectF br = selected.bounds(rr.width(), rr.height());
                         float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());

@@ -532,8 +532,14 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
                 if (th != out) th.recycle();
                 Store.markThumbDirty(photo.id);
             } catch (Exception ignored) { }
-            Export.save(this, out, "PM_" + photo.id + "_out.jpg", tier[0]);
-            PmToast.show(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_LONG);
+            boolean toGallery = getSharedPreferences("pm", MODE_PRIVATE)
+                    .getBoolean("save_gallery", true);
+            if (toGallery) {
+                Export.save(this, out, "PM_" + photo.id + "_out.jpg", tier[0]);
+                PmToast.show(this, "已保存，并导出到相册 Pictures/PhotoMark", Toast.LENGTH_LONG);
+            } else {
+                PmToast.show(this, "已保存到 App 内（未写入相册）", Toast.LENGTH_LONG);
+            }
             finish();
         } catch (Exception e) {
             PmToast.show(this, "保存失败：" + e.getMessage(), Toast.LENGTH_LONG);

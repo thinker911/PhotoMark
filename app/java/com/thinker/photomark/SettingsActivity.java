@@ -94,6 +94,26 @@ public class SettingsActivity extends Activity {
         c0.addView(camHint);
         box.addView(c0);
 
+        // ── 保存（是否另存到手机相册）
+        LinearLayout cs = PmUi.card(this);
+        cs.addView(PmUi.title(this, "保存"));
+        LinearLayout galRow = PmUi.row(this, "保存到手机相册", "", false);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = dp(14);
+        galRow.setLayoutParams(glp);
+        galRow.addView(PmUi.toggle(this, sp.getBoolean("save_gallery", true),
+                on -> sp.edit().putBoolean("save_gallery", on).apply()));
+        cs.addView(galRow);
+
+        TextView galHint = new TextView(this);
+        galHint.setText("开：另存一份到 Pictures/PhotoMark；关：只留在 App 里");
+        galHint.setTextSize(12);
+        galHint.setTextColor(0xFF5C6B78);
+        galHint.setPadding(dp(2), dp(10), 0, dp(2));
+        cs.addView(galHint);
+        box.addView(cs);
+
         // ── 照片保存
         LinearLayout c1 = PmUi.card(this);
         c1.addView(PmUi.title(this, "照片保存"));

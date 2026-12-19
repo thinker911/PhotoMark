@@ -412,6 +412,19 @@ public class CameraActivity extends Activity {
     // ---------- 变焦 ----------
 
     /** 当前倍率对应的裁剪区域 */
+    /** 把矩形按目标比例（传感器坐标系 w/h）居中裁一刀，保证成片和取景是同一块区域 */
+    private Rect cropAspectRect(Rect r, float targetWH) {
+        int cw = r.width(), ch = r.height();
+        float a = (float) cw / (float) ch;
+        if (a > targetWH) cw = Math.round(ch * targetWH);
+        else if (a < targetWH) ch = Math.round(cw / targetWH);
+        cw = Math.max(2, Math.min(cw, r.width()));
+        ch = Math.max(2, Math.min(ch, r.height()));
+        if (cw == r.width() && ch == r.height()) return r;
+        int cx = r.centerX(), cy = r.centerY();
+        return new Rect(cx - cw / 2, cy - ch / 2, cx - cw / 2 + cw, cy - ch / 2 + ch);
+    }
+
     private Rect cropFor(float z) {
         if (activeArray == null) return null;
         int cw = (int) (activeArray.width() / z);
@@ -464,6 +477,11 @@ public class CameraActivity extends Activity {
 
             picSize = choosePic(js);
             previewSize = choosePreview(ps, picSize);
+            // 临时诊断：打开相机时报一次尺寸，用来核对取景与成片的视场差
+            PmToast.show(this, "预览 " + previewSize.getWidth() + "×" + previewSize.getHeight()
+                    + " · 成片 " + picSize.getWidth() + "×" + picSize.getHeight()
+                    + " · 帧 " + (rootF == null ? 0 : rootF.getWidth())
+                    + "×" + (rootF == null ? 0 : rootF.getHeight()), 3000);
             {
                 int pw = picSize.getWidth(), ph = picSize.getHeight();
                 boolean vPort = rootF == null || rootF.getHeight() >= rootF.getWidth();
@@ -720,15 +738,7 @@ public class CameraActivity extends Activity {
             b.set(CaptureRequest.FLASH_MODE, flashOn
                     ? CameraCharacteristics.FLASH_MODE_SINGLE
                     : CameraCharacteristics.FLASH_MODE_OFF);
-            if (ratioMode) {
-                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
-            } else {
-                Rect crop = cropFor(zoom);
-                if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
-            }
-            b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
-            // 成片要按「实际取景框」的比例裁，而不是整块窗口：窗口还包括顶栏和底部控制区，
-            // 用窗口比例会裁得比看到的更宽，于是取景看着比成片“放大”了一圈
+            // 取景框比例（宽/高，竖屏），成片的裁切与取景都用它
             if (tv != null && tv.getHeight() > 0) {
                 shotAspect = (float) tv.getWidth() / (float) tv.getHeight();
             } else if (rootF != null && rootF.getHeight() > 0) {
@@ -736,6 +746,17 @@ public class CameraActivity extends Activity {
             } else {
                 shotAspect = 0f;
             }
+            if (ratioMode) {
+                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
+            } else {
+                Rect crop = cropFor(zoom);
+                if (crop != null && shotAspect > 0.05f) {
+                    Rect c = cropAspectRect(crop, 1f / shotAspect);
+                    if (c != null) crop = c;
+                }
+                if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            }
+            b.set(CaptureRequest.JPEG_ORIENTATION, jpegRotation());
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() { }, bg);
             bg.postDelayed(() -> {
                 if (taking) {

@@ -776,6 +776,8 @@ public class CameraActivity extends Activity {
         float k = swap
                 ? Math.max(tvW / bh, tvH / bw)
                 : Math.max(tvW / bw, tvH / bh);
+        // 只做显示层等比缩小，补偿实测约 1.33 倍的预览视野差；不碰选流、旋转与成片裁切
+        k *= 0.756f;
         float cx = tvW / 2f, cy = tvH / 2f;
         Matrix m = new Matrix();
         m.setScale(bw / tvW, bh / tvH, cx, cy);

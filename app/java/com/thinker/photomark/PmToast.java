@@ -18,6 +18,9 @@ public class PmToast {
 
     private static View current;
 
+    /** 提示条整体旋转角度：横屏时由相机页设置为 90/270，文字随之为横向可读 */
+    public static int rotation = 0;
+
     /** 居中结果卡片：标题 + 多行正文，文字全部居中，默认停留 3 秒，点击可立即关闭 */
     public static void showCenter(Context c, String title, String body, int ms) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -138,6 +141,7 @@ public class PmToast {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = (int) (110 * d);
+        box.setRotation(rotation);
         root.addView(box, lp);
 
         box.setAlpha(0f);

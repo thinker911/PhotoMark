@@ -445,6 +445,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 g.setStroke(Math.max(1, dp(1)), 0x1AFFFFFF);
             }
             t.setBackground(g);
+            t.setRotation(previewDeg);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
             clp.gravity = Gravity.CENTER;
@@ -483,6 +484,19 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         try {
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
+            // 顶栏文字与倍率胶囊同步转 90°，横着拿手机时文字是横的（位置不动）
+            if (topBar != null) {
+                for (int i = 0; i < topBar.getChildCount(); i++) topBar.getChildAt(i).setRotation(deg);
+            }
+            if (zoomRow != null) {
+                for (int i = 0; i < zoomRow.getChildCount(); i++) {
+                    android.view.View chip = zoomRow.getChildAt(i);
+                    if (chip instanceof android.view.ViewGroup && ((android.view.ViewGroup) chip).getChildCount() > 0) {
+                        ((android.view.ViewGroup) chip).getChildAt(0).setRotation(deg);
+                    }
+                }
+            }
+            PmToast.rotation = deg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }
@@ -589,7 +603,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private void rotateFile(File f, int fallbackDeg, float aspect) {
         try {
             int deg = exifDeg(f);
-            if (deg == 0) deg = fallbackDeg;
+            deg = (deg + fallbackDeg) % 360;   // EXIF 角度 + 预览旋转角，两者叠加
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(f.getAbsolutePath(), o);

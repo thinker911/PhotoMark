@@ -277,7 +277,7 @@ public class MainActivity extends Activity {
         bar.addView(smallBtn("移动到分组", () -> moveSelected(null)),
                 new LinearLayout.LayoutParams(0, dp(40), 1));
         View s1 = new View(this); bar.addView(s1, new LinearLayout.LayoutParams(dp(8), 1));
-        bar.addView(smallBtn("导出", this::exportSelected),
+        bar.addView(smallBtn("导出到相册", this::exportSelected),
                 new LinearLayout.LayoutParams(0, dp(40), 1));
         View s2 = new View(this); bar.addView(s2, new LinearLayout.LayoutParams(dp(8), 1));
         // 删除改成红色图标，靠最右侧固定宽度

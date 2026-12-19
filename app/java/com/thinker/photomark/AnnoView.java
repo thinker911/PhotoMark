@@ -19,6 +19,7 @@ public class AnnoView extends View {
     public interface Listener {
         void onChanged();
         void onRequestText(Anno target, boolean edit);
+        void onRequestValue(Anno target);   // 尺寸线数值可输入
         void onSelectionChanged(boolean has);
     }
 
@@ -44,6 +45,7 @@ public class AnnoView extends View {
     private boolean wasSelected;  // 按下时这个标注本来就已选中（再点一次才改文字）
     private float scaleStart, distStart;   // 文字缩放拖动起点
     private boolean noDrag;       // 文字工具下：只认单击，任何滑动都不生效
+    private boolean hitDimLabel;  // 按下位置是否正好在尺寸线数值框上
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
     private float downX, downY, lastX, lastY;
     private float downRawX, downRawY;
@@ -289,6 +291,9 @@ public class AnnoView extends View {
                 }
                 if (hit != null) {
                     hitTextBody = hit.textBodyContains(x - r.left, y - r.top, r.width(), r.height());
+                    hitDimLabel = hit.type == Anno.DIM
+                            && hit.labelRect(r.width(), r.height())
+                            .contains(x - r.left, y - r.top);
                     wasSelected = (selected == hit);
                     selected = hit;
                     if (listener != null) listener.onSelectionChanged(true);
@@ -379,6 +384,9 @@ public class AnnoView extends View {
                     if (!movedFar) {
                         // 未移动 → 视为点击：文字标注进入改文字
                         if (!undo.isEmpty()) undo.remove(undo.size() - 1);  // 此次没改动，撤销栈不要留空壳
+                        if (hitDimLabel && listener != null) {   // 点尺寸线数值 → 直接改数字
+                            listener.onRequestValue(selected);
+                        }
                         // 第一次点是选中，再点一次（且点在文字框本体上）才进改文字
                         if (selected.type == Anno.TEXT && hitTextBody && wasSelected
                                 && listener != null) {
@@ -440,7 +448,7 @@ public class AnnoView extends View {
                     }
                     pushUndo();
                     if (active.type == Anno.DIM && (active.value == null || active.value.isEmpty())) {
-                        active.value = String.format("%.0f", Math.hypot(dx, dy) * 100);
+                        active.value = "0";
                     }
                     annos.add(active);
                     active = null;

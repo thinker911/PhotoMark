@@ -577,6 +577,21 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     public void onSelectionChanged(boolean has) { syncButtons(); syncThick(); }
 
     @Override
+    public void onRequestValue(final Anno target) {
+        final PmDialog[] holder = new PmDialog[1];
+        holder[0] = PmDialog.of(this)
+                .input(target.value == null ? "0" : target.value, "输入尺寸数值，如 120")
+                .ok("确定", () -> {
+                    String v = holder[0].editView == null ? "" : holder[0].editView.getText().toString().trim();
+                    view.pushUndo();
+                    target.value = v;
+                    view.invalidate();
+                })
+                .cancel("取消", null);
+        holder[0].show();
+    }
+
+    @Override
     public void onRequestText(final Anno target, final boolean edit) {
         final PmDialog[] holder = new PmDialog[1];
         final boolean creating = !edit;

@@ -176,6 +176,7 @@ public class Anno {
             return false;
         }
         float pad = Math.max(r.width(), r.height()) * 0.08f + dp(18);
+        if (type == DIM && labelRect(w, h).contains(px, py)) return true;
         return r.contains(px, py) || (r.width() < dp(28) && nearLine(px, py, w, h));
     }
 
@@ -322,7 +323,7 @@ public class Anno {
                         bx - back * (float) Math.cos(ang), by - back * (float) Math.sin(ang), p);
                 head(c, p, bx, by, qx, qy);
                 head(c, p, qx, qy, bx, by);
-                drawLabel(c, p, qx, qy, bx, by, w, h);
+                drawLabel(c, w, h);
                 break;
             }
             case RECT:
@@ -379,27 +380,42 @@ public class Anno {
         head(c, p, fx, fy, tx, ty);
     }
 
-    private void drawLabel(Canvas c, Paint p, float ax, float ay, float bx, float by, float w, float h) {
-        String txt = value == null ? "" : value;
-        if (txt.isEmpty()) txt = String.format("%.0f", Math.hypot(bx - ax, by - ay) / Math.min(w, h) * 100f);
+    /** 尺寸线数值文案（空值按 0 显示） */
+    public String labelText() {
+        String t = value == null ? "" : value;
+        return t.isEmpty() ? "0" : t;
+    }
+
+    /** 尺寸线数值底框（像素）：随文字长度自适应，居中显示 */
+    public RectF labelRect(float w, float h) {
+        float size = Math.min(w, h) * 0.045f;
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setTextSize(Math.min(w, h) * 0.045f);
-        t.setTextAlign(Paint.Align.CENTER);
+        t.setTextSize(size);
+        float tw = t.measureText(labelText());
+        float padX = size * 0.62f, padY = size * 0.44f;
+        float cw = tw + padX * 2, ch = size + padY * 2;
+        float ax = x1 * w, ay = y1 * h, bx = x2 * w, by = y2 * h;
         float mx = (ax + bx) / 2, my = (ay + by) / 2;
         float off = Math.min(w, h) * 0.035f;
-        float tw = t.measureText(txt);
-        float th = t.getTextSize();
-        boolean below = my + off + th > h;
-        float ty = below ? my - off : my + off + th * 0.6f;
-        float tx = Math.max(tw / 2 + th * 0.4f, Math.min(w - tw / 2 - th * 0.4f, mx));
-        ty = Math.max(th * 1.05f, Math.min(h - th * 0.3f, ty));
-        // 底色＝线的颜色，文字用反差色（深底白字 / 亮底黑字）
+        float cy = my + off + ch / 2f;
+        if (cy + ch / 2f > h) cy = my - off - ch / 2f;
+        float cx = Math.max(cw / 2f + size * 0.2f, Math.min(w - cw / 2f - size * 0.2f, mx));
+        cy = Math.max(ch / 2f + 2f, Math.min(h - ch / 2f - 2f, cy));
+        return new RectF(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f);
+    }
+
+    private void drawLabel(Canvas c, float w, float h) {
+        RectF lr = labelRect(w, h);
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setStyle(Paint.Style.FILL);
-        t.setColor(color);
-        c.drawRoundRect(new RectF(tx - tw / 2 - th * 0.3f, ty - th * 0.95f,
-                tx + tw / 2 + th * 0.3f, ty + th * 0.25f), th * 0.35f, th * 0.35f, t);
-        t.setColor(contrastOn(color));
-        c.drawText(txt, tx, ty - th * 0.22f, t);
+        t.setColor(color);                       // 底色＝线的颜色
+        c.drawRoundRect(lr, lr.height() * 0.38f, lr.height() * 0.38f, t);
+        t.setTextSize(Math.min(w, h) * 0.045f);
+        t.setTextAlign(Paint.Align.CENTER);
+        t.setColor(contrastOn(color));           // 文字自动反差
+        Paint.FontMetrics fm = t.getFontMetrics();
+        float base = lr.centerY() - (fm.ascent + fm.descent) / 2f;
+        c.drawText(labelText(), lr.centerX(), base, t);
     }
 
     /** 与给定底色反差最大的文字色 */

@@ -83,13 +83,13 @@ public class CatActivity extends Activity {
         top.setPadding(dp(12), dp(12), dp(10), dp(6));
 
         ImageView back = new ImageView(this);
-        back.setImageBitmap(Icons.make(this, Icons.BACK, Theme.TEXT, dp(22)));
+        back.setImageBitmap(Icons.make(this, Icons.BACK, Theme.ACCENT, dp(22)));
         back.setPadding(dp(6), dp(6), dp(6), dp(6));
         back.setOnClickListener(v -> finish());
         top.addView(back);
 
         TextView title = new TextView(this);
-        title.setText("分类管理");
+        title.setText("分组管理");
         title.setTextColor(Theme.TEXT);
         title.setTextSize(16);
         title.setPadding(dp(10), 0, 0, 0);

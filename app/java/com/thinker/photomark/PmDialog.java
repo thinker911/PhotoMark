@@ -21,7 +21,10 @@ public class PmDialog {
 
     private final Activity act;
     private String title, message;
-    private boolean centerText = true;   // 标题/正文/操作行默认居中；输入框与勾选列表保持左对齐
+    private boolean centerText = true;
+    private boolean centerChoices;      // 勾选列表文字也居中（无勾选项时用）
+    private String headerLabel;         // 列表上方的一行操作（如「＋ 新建分组」）
+    private Runnable onHeader;          // null 表示关闭该行   // 标题/正文/操作行默认居中；输入框与勾选列表保持左对齐
     private String inputText, inputHint;
     private boolean danger;
     private String[] actions;     // 竖排操作
@@ -46,6 +49,14 @@ public class PmDialog {
 
     /** 正文与选项行文字水平居中 */
     public PmDialog centerText() { centerText = true; return this; }
+
+    /** 勾选列表文字居中（列表没有勾选项时用） */
+    public PmDialog choicesCenter() { centerChoices = true; return this; }
+
+    /** 列表上方加一行主题色操作，如「＋ 新建分组」 */
+    public PmDialog header(String label, Runnable cb) {
+        headerLabel = label; onHeader = cb; return this;
+    }
     public PmDialog danger() { danger = true; return this; }
     public PmDialog ok(String t, Runnable r) { okText = t; onOk = r; return this; }
     public PmDialog cancel(String t, Runnable r) { cancelText = t; onCancel = r; return this; }
@@ -181,6 +192,22 @@ public class PmDialog {
                 card.addView(r);
             }
         }
+        if (headerLabel != null) {
+            TextView hd = new TextView(act);
+            hd.setText(headerLabel);
+            hd.setTextSize(14);
+            hd.setTextColor(Theme.ACCENT);
+            hd.setGravity(Gravity.CENTER);
+            hd.setPadding(0, dp(14), 0, dp(14));
+            hd.setOnClickListener(v -> { dlg.dismiss(); if (onHeader != null) onHeader.run(); });
+            if (choices != null || actions != null) {
+                View line = new View(act);
+                line.setBackgroundColor(Theme.STROKE_SOFT);
+                card.addView(line, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            }
+            card.addView(hd);
+        }
         if (choices != null) {
             for (int i = 0; i < choices.length; i++) {
                 final int idx = i;
@@ -197,6 +224,7 @@ public class PmDialog {
                 t.setText(choices[i]);
                 t.setTextSize(14);
                 t.setTextColor(i == choiceSelected ? Theme.ACCENT : Theme.TEXT);
+                if (centerChoices) t.setGravity(Gravity.CENTER);
                 row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 if (i == choiceSelected) {
                     android.widget.ImageView ck = new android.widget.ImageView(act);

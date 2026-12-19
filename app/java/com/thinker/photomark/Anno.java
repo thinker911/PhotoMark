@@ -499,10 +499,12 @@ public class Anno {
             float nx0 = -dy / len, ny0 = dx / len;
             float nx = ny0 < 0 ? -nx0 : nx0;
             float ny = Math.abs(ny0);
-            float k = Math.abs(dx) / len;                       // 1＝水平，0＝垂直
-            k = Math.max(0f, Math.min(1f, (k - 0.10f) / 0.28f));
+            float hx = Math.abs(dx) / len;                      // 1＝水平，0＝垂直
+            float k = Math.max(0f, Math.min(1f, (hx - 0.10f) / 0.28f));
             float sup = (Math.abs(nx) * cw + Math.abs(ny) * ch) / 2f;  // 轴对齐框在法线上的半宽
-            float d = k * (sup + off);
+            // 平行/垂直保持原距离；斜线时把间隙收到约 0.1cm，框贴着线走
+            float gap = (hx > 0.995f) ? off : dp(6.3f);   // 斜线间隙 0.1cm（6.3dp），水平保持原距离
+            float d = k * (sup + gap);
             cx = mx + nx * d;
             cy = my + ny * d;
         }

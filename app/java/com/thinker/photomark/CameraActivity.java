@@ -176,9 +176,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
         TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
         rot.setOnClickListener(v -> {
-            manualRot = (manualRot + 180) % 360;
+            manualRot = (manualRot + 90) % 360;
             applyPreviewRotation();
-            PmToast.show(this, manualRot == 0 ? "恢复正常方向" : "画面翻转 180°");
+            PmToast.show(this, "预览旋转 " + manualRot + "°");
         });
         LinearLayout.LayoutParams rotp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -284,16 +284,16 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int topH = topBar == null ? 0 : topBar.getHeight();
         int marginB = dp(4);
         int maxH = vh - topH - marginB;
-        float aspect = (vw > vh) ? (1f / FRAME_ASPECT) : FRAME_ASPECT;
         int w = vw;
-        int h = Math.round(w / aspect);
+        int h = Math.round(vw / FRAME_ASPECT);
         if (h > maxH) {
             h = maxH;
-            w = Math.round(h * aspect);
+            w = Math.round(h * FRAME_ASPECT);
         }
         // 画面转过 90° 时，外层尺寸互换但中心点不变，所以看到的位置/大小和不转时一模一样
-        int lw = w;
-        int lh = h;
+        boolean swap = (previewDeg % 180) != 0;
+        int lw = swap ? h : w;
+        int lh = swap ? w : h;
         int centerY = vh - marginB - h / 2;
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(lw, lh);
@@ -470,29 +470,29 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         buildZoomChips();
     }
 
-    /** 方向交给系统：窗口跟着手机转，预览与成片都用屏幕方向，只保留可选 180° 翻转 */
-    private int displayRot() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 30 && getDisplay() != null) {
-                return getDisplay().getRotation();
-            }
-            return getWindowManager().getDefaultDisplay().getRotation();
-        } catch (Throwable t) {
-            return 0;
-        }
-    }
-
+    /** 预览与成片同一目标方向：跟随屏幕 + 手动旋转叠加 */
+    /**
+     * 界面控件一律不动，只把预览画面转正：
+     * 手指把手机逆时针转 90°（+x 轴朝上）时，画面要逆时针纠正 90°，即顺时针转 270°。
+     */
     private void applyPreviewRotation() {
-        int target = (displayRot() + (manualRot / 90) % 4) % 4;
-        previewDeg = 0;
-        uiDeg = 0;
+        // 预览：CameraX 按屏幕(固定竖屏)出图，再按重力测到的真实朝向把画面转正
+        // 成片：交给 CameraX 的 targetRotation 出正立图（已确认正确）
+        int base = devRotation;                    // 0/1/2/3，由加速度计重力分量算出
+        int manual = (manualRot / 90) % 4;
+        // 加速度计的 r 与画面需反向补偿：r=1 要转 -90°(270)，r=3 要转 +90°
+        int deg = (((4 - base) % 4) * 90 + manualRot) % 360;
+        // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
+        if (base == 1 || base == 3) deg = (deg + 90) % 360;
+        previewDeg = deg;
+        uiDeg = deg;
         try {
-            if (preview != null) preview.setTargetRotation(target);
-            if (imageCapture != null) imageCapture.setTargetRotation(target);
-            if (previewView != null) previewView.setRotation(0);
-            if (frameView != null) frameView.setRotation(0);
-            if (chrome != null) chrome.setRotation(0);
-            PmToast.rotation = 0;
+            if (preview != null) preview.setTargetRotation(0);
+            // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览
+            if (imageCapture != null) imageCapture.setTargetRotation(base);
+            if (previewView != null) previewView.setRotation(deg);
+            if (frameView != null) frameView.setRotation(deg);
+            PmToast.rotation = deg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }
@@ -531,11 +531,10 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         if (taking || !bound || imageCapture == null) return;
         taking = true;
         try {
-            imageCapture.setTargetRotation((displayRot() + (manualRot / 90) % 4) % 4);
+            imageCapture.setTargetRotation(devRotation);
         } catch (Throwable ignored) { }
-        // 横着拍 -> 成片按横向比例裁；竖着拍 -> 竖向比例裁
-        boolean land = rootF != null && rootF.getWidth() > rootF.getHeight();
-        shotAspect = land ? (1f / FRAME_ASPECT) : FRAME_ASPECT;
+        // 横着拿手机拍 -> 成片按横向比例裁，进编辑页就是横的
+        shotAspect = (devRotation == 1 || devRotation == 3) ? (1f / FRAME_ASPECT) : FRAME_ASPECT;
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");

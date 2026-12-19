@@ -394,7 +394,7 @@ public class CatActivity extends Activity {
         final int cnt = c0;
         PmDialog.of(this).danger().centerText()
                 .msg("共 " + cnt + " 张照片")
-                .actions(new String[]{"仅删除分组（照片移到未分组）", "同时删除这些照片", "~取消"}, 0, idx -> {
+                .actions(new String[]{"仅删除分组（照片移到未分组）", "!同时删除这些照片", "~取消"}, 0, idx -> {
                     if (idx == 0) { Store.deleteGroup(g.id, false); render(); }
                     else if (idx == 1) {
                         PmDialog.of(this).danger().centerText()
@@ -410,7 +410,7 @@ public class CatActivity extends Activity {
         final int n = checked.size();
         PmDialog.of(this).danger().centerText()
                 .msg("已选 " + n + " 个分组")
-                .actions(new String[]{"仅删除分组", "连照片一起删", "~取消"}, 0, idx -> {
+                .actions(new String[]{"仅删除分组", "!连照片一起删除", "~取消"}, 0, idx -> {
                     if (idx == 0) {
                         for (String id : new ArrayList<>(checked)) Store.deleteGroup(id, false);
                         checked.clear(); render();

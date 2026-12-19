@@ -158,12 +158,14 @@ public class PmDialog {
             for (int i = 0; i < actions.length; i++) {
                 final int idx = i;
                 boolean muted = actions[i].startsWith("~");
-                String txt = muted ? actions[i].substring(1) : actions[i];
+                boolean red = !muted && actions[i].startsWith("!");
+                String txt = muted ? actions[i].substring(1)
+                        : (red ? actions[i].substring(1) : actions[i]);
                 TextView r = new TextView(act);
                 r.setText(txt);
                 r.setTextSize(14);
-                boolean hot = i == actionDefault;
-                r.setTextColor(muted ? Theme.TEXT2 : (hot ? Theme.ACCENT : Theme.TEXT));
+                boolean hot = !red && i == actionDefault;
+                r.setTextColor(red ? Theme.DANGER : (muted ? Theme.TEXT2 : (hot ? Theme.ACCENT : Theme.TEXT)));
                 r.setPadding(0, dp(14), 0, dp(14));
                 if (centerText) r.setGravity(Gravity.CENTER);
                 if (i > 0) {

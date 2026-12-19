@@ -186,27 +186,25 @@ public class Backup {
             throw new Exception("这不是 PhotoMark 的备份文件");
         }
 
+        if (payload == 0) {
+            deleteTree(tmp);
+            throw new Exception("备份文件是空的");
+        }
         File idx = new File(tmp, "photos.json");
         File photosDir = new File(tmp, "photos");
         // 旧包没有索引时，按 originals 里的文件重建
         if (!idx.exists() || idx.length() == 0) rebuildIndex(photosDir, idx);
-        File[] of = photosDir.listFiles();
-        int nFiles = 0;
-        if (of != null) for (File f : of) if (f.length() > 0) nFiles++;
-        if (payload == 0 || !idx.exists() || nFiles == 0) {
-            deleteTree(tmp);
-            throw new Exception("备份里没有照片");
+        if (!idx.exists()) {                       // 纯设置/分组备份：写一个空索引
+            try (FileOutputStream out = new FileOutputStream(idx)) {
+                out.write("[]".getBytes("UTF-8"));
+            }
         }
 
         int nPhotos = 0;
         try {
-            JSONArray arr = new JSONArray(readAllStr(idx));
-            nPhotos = arr.length();
+            nPhotos = new JSONArray(readAllStr(idx)).length();
         } catch (Exception ignored) { }
-        if (nPhotos == 0) {
-            deleteTree(tmp);
-            throw new Exception("备份里没有照片");
-        }
+        // 允许「没有照片」的数据（只有分组/设置），不再当成无效备份
 
         // 校验通过，开始替换
         deleteTree(new File(root, "photos"));

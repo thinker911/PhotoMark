@@ -28,7 +28,8 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     private int color = 0xFF38C6F4;
     private float stroke = 0.006f;
     private int toolIdx = 0;
-    private boolean hadAnnos = false;   // 进来时工程里本来就有标注（老工程别误删）
+    private boolean hadAnnos = false;    // 进来时工程里本来就有标注
+    private boolean annoFileExisted;     // 进来时就有标注工程文件（存过档＝App 里的老照片）
 
     private static final int[] TOOL_ICONS = {Icons.T_TEXTBOX, Icons.T_ARROW, Icons.T_DIM,
             Icons.T_RECT, Icons.T_CIRCLE, Icons.T_TEXT, Icons.T_PEN, Icons.T_MOSAIC};
@@ -111,6 +112,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             if (photo.anno().exists()) view.setAnnos(Anno.listFromJson(Store.readAll(photo.anno())));
         } catch (Exception ignored) { }
         hadAnnos = !view.annos().isEmpty();
+        annoFileExisted = photo.anno().exists();
         root.addView(view, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
@@ -162,7 +164,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
             if (view.selected() != null) {
                 view.deleteSelected();
                 syncButtons();
-            } else if (view.annos().isEmpty() && !hadAnnos) {
+            } else if (canDiscard()) {
                 discard();          // 一条标注都没有 → 这张不保存，整体丢弃
             } else {
                 PmDialog.of(this).danger()
@@ -487,6 +489,11 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     }
 
     /** 一条标注都没有：不落盘、不导相册，连原图一起从 App 里删掉 */
+    /** 只有“刚拍/刚导入、从没存过档、现在也没标注”的才允许整张丢弃 */
+    private boolean canDiscard() {
+        return view.annos().isEmpty() && !hadAnnos && !annoFileExisted;
+    }
+
     private void discard() {
         Store.deletePhoto(photo);
         PmToast.show(this, "没有标注，已丢弃（未保存）");
@@ -495,7 +502,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
 
     /** 左上角返回＝取消：没标注就直接丢弃，有标注就保留原图退出 */
     private void cancelOrExit() {
-        if (view.annos().isEmpty() && !hadAnnos) discard();
+        if (canDiscard()) discard();
         else finish();
     }
 

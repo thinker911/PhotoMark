@@ -648,20 +648,21 @@ public class CameraActivity extends Activity {
      * 不用 setTransform 绕来绕去：把 TextureView 本身按「与预览缓冲同比例、铺满窗口」的尺寸居中摆放，
      * 默认绘制就是把 buffer 等比铺进这块区域，因此不拉伸、不留黑边，方向由 buffer 方向保证。
      */
-    /** 预览缓冲的方向和窗口方向不一致时才需要转 90°，再加上用户手动微调 */
+    /**
+     * 预览旋转角：取景框位置尺寸不动，只让画面内容跟着手机重力转。
+     * = 缓冲/窗口方向差 + 手机重力方向 + 用户手动微调。
+     */
     private int effectiveRot() {
         if (previewSize == null || rootF == null || rootF.getWidth() == 0) return rotDeg;
-        boolean bufPortrait = previewSize.getHeight() > previewSize.getWidth();
+        float bw = previewSize.getWidth(), bh = previewSize.getHeight();
+        boolean bufPortrait = bh > bw;
         boolean viewPortrait = rootF.getHeight() >= rootF.getWidth();
-        int auto;
-        if (bufPortrait == viewPortrait) {
-            auto = 0;
-        } else if (viewPortrait) {
-            auto = 90;          // 横图进竖窗
-        } else {
-            auto = 270;         // 竖图进横窗（此机横持时真实需要 -90）
-        }
-        return (auto + rotDeg) % 360;
+        int base = 0;
+        if (bufPortrait != viewPortrait) base = viewPortrait ? 90 : 270;
+        // 手机顺时针转多少，画面就跟着转多少；前置镜头的方向是反的
+        int g = deviceDeg == 180 ? 0 : deviceDeg;   // 倒着拿不翻成上下颠倒
+        int grav = facing == CameraCharacteristics.LENS_FACING_FRONT ? (360 - g) % 360 : g;
+        return (base + grav + rotDeg) % 360;
     }
 
     private void applyTransform() {

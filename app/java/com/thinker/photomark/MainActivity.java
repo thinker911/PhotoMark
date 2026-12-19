@@ -1263,12 +1263,10 @@ public class MainActivity extends Activity {
     }
 
     /** 缩略图后台解码，避免切换分组时主线程读盘造成卡顿 */
-    /** 竖图铺满整格（轻微裁边），横图等比完整显示（上下留黑） */
+    /** 一律等比完整显示，不裁切任何一边（竖图刚好铺满 1:1.851 的格子） */
     private void fitMode(ImageView iv, Bitmap b) {
         if (b == null) return;
-        iv.setScaleType(b.getHeight() >= b.getWidth()
-                ? ImageView.ScaleType.CENTER_CROP
-                : ImageView.ScaleType.FIT_CENTER);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
     }
 
     private void loadThumb(final ImageView iv, final Store.Photo p) {
@@ -1652,7 +1650,7 @@ public class MainActivity extends Activity {
         public View getView(int i, View cv, ViewGroup parent) {
             FrameLayout f = new FrameLayout(MainActivity.this);
             int side = (getResources().getDisplayMetrics().widthPixels - dp(16) * 2 - dp(8)) / 3;
-            int hSide = Math.round(side * 4f / 3f);          // 3:4 竖版格子
+            int hSide = Math.round(side * 1.851f);           // 跟拍摄竖屏比例 1:1.851 一致，不裁切
             f.setLayoutParams(new GridView.LayoutParams(side, hSide));
 
             ImageView iv = new ImageView(MainActivity.this);

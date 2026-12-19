@@ -64,18 +64,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private boolean flashOn = false;
-    private int manualRot = 0;
-    // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
-    private int devRotation = 0;
-    private int pendingRot = 0;
-    private int pendingRot2 = -1;
-    private float frameAspect = FRAME_ASPECT;
-    private FrameLayout host;
-    private float shotAspect = FRAME_ASPECT;
-    private long pendingSince = 0;
-    private android.hardware.SensorManager sensorMgr;
-    private android.hardware.Sensor accelSensor;
-    private android.hardware.SensorEventListener accelListener;          // 旋转按钮手动叠加的角度（0/90/180/270）
+    private int manualRot = 0;          // 旋转按钮手动叠加的角度（0/90/180/270）
     private float zoomRatio = 1f;
     private float minZoom = 1f;
     private float maxZoom = 1f;
@@ -250,13 +239,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         root.addView(bottom, blp);
         bottomBar = bottom;
 
-        host = new FrameLayout(this);
-        host.setBackgroundColor(0xFF070A0D);
-        setContentView(host);
-        host.addView(root, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        setupOrientationSensor();
+        setContentView(root);
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
@@ -283,21 +266,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         int topH = topBar == null ? 0 : topBar.getHeight();
         int marginB = dp(4);
         int maxH = vh - topH - marginB;
-        int w, h;
-        if (vw > vh) {
-            // 横屏：铺满可用区域，不留黑边；成片按同一比例裁
-            w = vw;
+        int w = vw;
+        int h = Math.round(vw / FRAME_ASPECT);
+        if (h > maxH) {
             h = maxH;
-        } else {
-            // 竖屏：保持原样（1:1.851，贴底）
-            w = vw;
-            h = Math.round(vw / FRAME_ASPECT);
-            if (h > maxH) {
-                h = maxH;
-                w = Math.round(h * FRAME_ASPECT);
-            }
+            w = Math.round(h * FRAME_ASPECT);
         }
-        frameAspect = (float) w / (float) Math.max(1, h);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
         lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = marginB;
@@ -476,73 +450,18 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     /** 预览与成片同一目标方向：跟随屏幕 + 手动旋转叠加 */
     private void applyTargetRotation() {
-        int target = (devRotation + (manualRot / 90)) % 4;
+        int base = 0;
+        try {
+            base = getWindowManager().getDefaultDisplay().getRotation();
+        } catch (Exception ignored) { }
+        int target = (base + (manualRot / 90)) % 4;   // base 已是 Surface.ROTATION_*：0/1/2/3
         if (preview != null) preview.setTargetRotation(target);
         if (imageCapture != null) imageCapture.setTargetRotation(target);
-    }
-
-    /** 用重力方向判断手机真实朝向：窗口锁竖屏，方向只能自己算 */
-    private void setupOrientationSensor() {
-        try {
-            sensorMgr = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
-            if (sensorMgr == null) return;
-            accelSensor = sensorMgr.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
-            accelListener = new android.hardware.SensorEventListener() {
-                @Override public void onSensorChanged(android.hardware.SensorEvent e) {
-                    float x = e.values[0], y = e.values[1];
-                    int r;
-                    if (Math.abs(x) > Math.abs(y)) {
-                        // 横屏：设备 +x 轴朝上 => 逆时针转了 90°（ROTATION_90）
-                        r = x > 0 ? 1 : 3;
-                    } else {
-                        r = y > 0 ? 0 : 2;
-                    }
-                    long now = android.os.SystemClock.elapsedRealtime();
-                    if (r != pendingRot) {
-                        if (pendingSince == 0) pendingSince = now;
-                        pendingRot = r;
-                        pendingSince = now;
-                    } else if (r != pendingRot2 && now - pendingSince > 300) {
-                        pendingRot2 = r;
-                        applyContentRotation(r);
-                    }
-                }
-                @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
-            };
-        } catch (Throwable ignored) { }
-    }
-
-    /** 窗口不动，只把内容整体旋转：画面区域随之换成横/竖，元素相对位置不变 */
-    private void applyContentRotation(int r) {
-        devRotation = r;
-        if (rootF == null) return;
-        int w, h;
-        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
-        try {
-            getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-            w = dm.widthPixels;
-            h = dm.heightPixels;
-        } catch (Throwable t) {
-            w = getResources().getDisplayMetrics().widthPixels;
-            h = getResources().getDisplayMetrics().heightPixels;
-        }
-        if (w <= 0 || h <= 0) return;
-        boolean side = (r == 1 || r == 3);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(side ? h : w, side ? w : h);
-        lp.gravity = Gravity.CENTER;
-        rootF.setLayoutParams(lp);
-        rootF.setRotation(r * 90f);
-        rootF.post(() -> {
-            layoutFrame();
-            applyTargetRotation();
-            buildZoomChips();
-        });
     }
 
     private void shoot() {
         if (taking || !bound || imageCapture == null) return;
         taking = true;
-        shotAspect = frameAspect;
         try {
             outFile = new File(getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
                     "cap_" + System.currentTimeMillis() + ".jpg");
@@ -580,7 +499,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private void finishShot(File f) {
         // CameraX 已写入正确方向的 EXIF；这里按取景框比例兜底裁一刀，清掉 EXIF
-        if (f != null && f.exists() && f.length() > 0) rotateFile(f, 0, shotAspect);
+        if (f != null && f.exists() && f.length() > 0) rotateFile(f, 0, FRAME_ASPECT);
         final boolean ok = f != null && f.exists() && f.length() > 0;
         taking = false;
         if (!ok) {
@@ -670,12 +589,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     protected void onResume() {
         super.onResume();
         lifecycleRegistry.setCurrentState(Lifecycle.State.RESUMED);
-        try {
-            if (sensorMgr != null && accelListener != null && accelSensor != null) {
-                sensorMgr.registerListener(accelListener, accelSensor,
-                        android.hardware.SensorManager.SENSOR_DELAY_UI);
-            }
-        } catch (Throwable ignored) { }
         if (provider == null && previewView != null
                 && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             previewView.post(this::startCamera);
@@ -693,9 +606,6 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     @Override
     protected void onPause() {
         super.onPause();
-        try {
-            if (sensorMgr != null && accelListener != null) sensorMgr.unregisterListener(accelListener);
-        } catch (Throwable ignored) { }
         if (lifecycleRegistry.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.setCurrentState(Lifecycle.State.STARTED);
         }

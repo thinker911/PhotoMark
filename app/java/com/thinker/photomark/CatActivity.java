@@ -138,6 +138,22 @@ public class CatActivity extends Activity {
         root.addView(top);
 
         sc = new ScrollView(this);
+        // 多选态：双指同时在屏幕上滑动，滑过的分组直接勾上（双向、可边滑边滚）
+        sc.setOnTouchListener((v, ev) -> {
+            if (!multi) return false;
+            int n = ev.getPointerCount();
+            if (n < 2) return false;
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_POINTER_DOWN:
+                case android.view.MotionEvent.ACTION_MOVE:
+                    for (int i = 0; i < n; i++) markRowAt(ev.getX(i), ev.getY(i));
+                    autoScrollByTouch(ev.getY(0));
+                    break;
+                default:
+                    break;
+            }
+            return false;      // 不拦截，ScrollView 自己的滚动照旧
+        });
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(14), dp(2), dp(14), dp(20));
@@ -146,6 +162,35 @@ public class CatActivity extends Activity {
 
         setContentView(root);
         render();
+    }
+
+    /** 双指滑过时：把某个触点所在行的分组勾上（坐标是 ScrollView 内的坐标） */
+    private void markRowAt(float x, float y) {
+        float listY = y + sc.getScrollY() - list.getTop();
+        for (Row r : rows) {
+            if (r.view == null || r.slot >= order.size()) continue;
+            if (listY >= r.view.getTop() && listY <= r.view.getBottom()) {
+                String id = order.get(r.slot).id;
+                if (!checked.contains(id)) {
+                    checked.add(id);
+                    bindAll();
+                    syncTopDelete();
+                    syncAddIcon();
+                    try { r.view.performHapticFeedback(
+                            android.view.HapticFeedbackConstants.CLOCK_TICK); } catch (Throwable ignored) { }
+                }
+                return;
+            }
+        }
+    }
+
+    /** 手指贴近上下边缘时轻微滚动，方便一路滑到底 */
+    private void autoScrollByTouch(float y) {
+        int h = sc.getHeight();
+        float edge = dp(72);
+        if (h <= 0) return;
+        if (y < edge) sc.scrollBy(0, -(int) ((edge - y) * 0.18f + 2));
+        else if (y > h - edge) sc.scrollBy(0, (int) ((y - (h - edge)) * 0.18f + 2));
     }
 
     private void render() {

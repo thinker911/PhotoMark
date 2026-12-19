@@ -430,7 +430,16 @@ public class AnnoView extends View {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
-                    float ty = y;   // 拖控制点/大小点不抬升：这个点要跟手指贴合才好对位
+                    // 移位点（箭头两端、文字标注的箭头尖）抬升到手指上方；
+                    // 缩放点（矩形/圆形的大小点、文字的大小点）不抬，跟手指贴合才好控制倍数
+                    boolean movePoint = selected.type == Anno.ARROW || selected.type == Anno.DIM
+                            || (selected.type == Anno.TEXT && handleIdx == 1);
+                    if (movePoint) {
+                        if (movedFar && !lifted) { lifted = true; startLiftAnim(); }
+                    } else {
+                        resetLift();
+                    }
+                    float ty = y - (movePoint ? liftPx() : 0f);
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
                         RectF br = selected.bounds(rr.width(), rr.height());
                         float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());

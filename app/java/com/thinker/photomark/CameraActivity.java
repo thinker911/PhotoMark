@@ -253,7 +253,10 @@ public class CameraActivity extends Activity {
             public void onSurfaceTextureUpdated(SurfaceTexture s) { }
         });
 
-        rotDeg = getSharedPreferences("pm", MODE_PRIVATE).getInt("cam_rot2", 0);
+        // 以前「旋转」只是存了个数、从没真正作用到画面上；现在矩阵会用它，
+        // 所以丢掉历史遗留的角度，从 0 开始，需要再手动转
+        getSharedPreferences("pm", MODE_PRIVATE).edit().remove("cam_rot2").apply();
+        rotDeg = 0;
         orient = new OrientationEventListener(this) {
             public void onOrientationChanged(int o) {
                 if (o == ORIENTATION_UNKNOWN) return;

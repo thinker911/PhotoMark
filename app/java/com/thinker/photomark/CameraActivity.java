@@ -59,6 +59,7 @@ public class CameraActivity extends Activity {
     private FrameLayout rootF;
     private TextView flashBtn;
     private LinearLayout zoomRow;
+    private LinearLayout topBar, bottomBar;   // 取景框在两者之间居中，避免被控制条压住
     private final float[] zoomPresets = {0.7f, 1f, 2f, 3f, 5f};
     private String mainId, wideId;      // 主摄 / 超广角
     private boolean preferWide = false; // 当前是否用超广角
@@ -164,6 +165,7 @@ public class CameraActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.gravity = Gravity.TOP;
         root.addView(top, tlp);
+        topBar = top;
 
         // 底部：变焦 − 倍率 + / 快门
         LinearLayout bottom = new LinearLayout(this);
@@ -174,12 +176,8 @@ public class CameraActivity extends Activity {
         LinearLayout rowz = new LinearLayout(this);
         rowz.setOrientation(LinearLayout.HORIZONTAL);
         rowz.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable zbg =
-                new android.graphics.drawable.GradientDrawable();
-        zbg.setColor(0x99000000);
-        zbg.setCornerRadius(dp(18));
-        rowz.setBackground(zbg);
-        rowz.setPadding(dp(6), dp(5), dp(6), dp(5));
+        rowz.setBackground(null);          // 每个倍率独立胶囊，不再有一整条长底
+        rowz.setPadding(0, 0, 0, 0);
         bottom.addView(rowz);
         zoomRow = rowz;
         buildZoomChips();
@@ -222,8 +220,13 @@ public class CameraActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.gravity = Gravity.BOTTOM;
         root.addView(bottom, blp);
+        bottomBar = bottom;
 
         setContentView(root);
+        root.post(this::applyTransform);
+        root.addOnLayoutChangeListener((v, l, t, r, bb, ol, ot, or, ob) -> {
+            if (bb - t != ob - ot || r - l != or - ol) applyTransform();
+        });
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             public boolean onScale(ScaleGestureDetector d) {
@@ -273,19 +276,49 @@ public class CameraActivity extends Activity {
     private void buildZoomChips() {
         if (zoomRow == null) return;
         zoomRow.removeAllViews();
+        zoomRow.setBackground(null);
+        zoomRow.setPadding(0, 0, 0, 0);
         float shown = displayZoom();
         for (float f : zoomPresets) {
             if (f < 1f && !canWide()) continue;   // 拍不到更广就不放这个按钮
             if (f > maxZoom + 0.01f) continue;
-            TextView t = new TextView(this);
             boolean on = Math.abs(f - shown) < 0.06f;
-            t.setText(f == Math.round(f) ? ((int) f) + "x" : f + "x");
-            t.setTextSize(12);
-            t.setTextColor(on ? 0xFF38C6F4 : 0xFFF2F6F9);
-            t.setPadding(dp(9), dp(4), dp(9), dp(4));
+            String label = f == Math.round(f) ? ((int) f) + "x" : f + "x";
+
+            // 外壳负责触摸面积（44dp 高），里面 36dp 的胶囊负责外观
+            FrameLayout touch = new FrameLayout(this);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+            tlp.leftMargin = dp(4);
+            tlp.rightMargin = dp(4);
+            touch.setLayoutParams(tlp);
+
+            TextView t = new TextView(this);
+            t.setText(label);
+            t.setTextSize(13);
+            t.setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD
+                    : android.graphics.Typeface.DEFAULT);
+            t.setTextColor(on ? 0xFF04202B : 0xFFB6C3CE);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(15), 0, dp(15), 0);
+            android.graphics.drawable.GradientDrawable g =
+                    new android.graphics.drawable.GradientDrawable();
+            g.setCornerRadius(dp(18));
+            if (on) {
+                g.setColor(0xFF38C6F4);            // 选中：主色实心
+            } else {
+                g.setColor(0xE6262B32);
+                g.setStroke(Math.max(1, dp(1)), 0x1AFFFFFF);
+            }
+            t.setBackground(g);
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            clp.gravity = Gravity.CENTER;
+            touch.addView(t, clp);
+
             final float z = f;
-            t.setOnClickListener(v -> setDisplayZoom(z));
-            zoomRow.addView(t);
+            touch.setOnClickListener(v -> setDisplayZoom(z));
+            zoomRow.addView(touch);
         }
     }
 
@@ -639,20 +672,36 @@ public class CameraActivity extends Activity {
 
         float bw = previewSize.getWidth(), bh = previewSize.getHeight();
         int rot = effectiveRot();
-        // 取景块按照片的显示比例摆好（竖屏就是 3:4 竖着），矩阵只负责镜像，不再缩放，
-        // 这样由布局决定比例，绝不会被拉长，也不会只剩一条
-        float dispAspect = picAspectP > 0.05f ? picAspectP : (bw / bh);
-        int tvW = vw, tvH = Math.round(vw / dispAspect);
-        if (tvH > vh) { tvH = vh; tvW = Math.round(vh * dispAspect); }
+
+        // 取景框固定成照片比例（竖屏 3:4），夹在顶栏与底栏之间，水平铺满
+        float dispAspect = picAspectP > 0.05f ? picAspectP : 0.75f;
+        int topH = topBar == null ? 0 : topBar.getHeight();
+        int botH = bottomBar == null ? 0 : bottomBar.getHeight();
+        int availH = Math.max(1, vh - topH - botH);
+
+        int tvW = vw;
+        int tvH = Math.round(vw / dispAspect);
+        if (tvH > availH) { tvH = Math.max(1, availH); tvW = Math.round(availH * dispAspect); }
+
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(tvW, tvH);
-        flp.gravity = Gravity.CENTER;
+        flp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        flp.topMargin = topH + (availH - tvH) / 2;
         tv.setLayoutParams(flp);
         if (frame != null) {
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(tvW + dp(2), tvH + dp(2));
-            blp.gravity = Gravity.CENTER;
+            blp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            blp.topMargin = Math.max(0, flp.topMargin - dp(1));
             frame.setLayoutParams(blp);
         }
+
+        // TextureView 默认把缓冲拉伸铺满自身，所以必须用矩阵把内容按「缓冲真实比例」
+        // 等比铺满再居中裁切；缓冲比例和取景框不一致时也不会被压扁（上一版就栽在这）
+        float srcAspect = bw / bh;
+        float dw = Math.max(tvW, tvH * srcAspect);
+        float dh = dw / srcAspect;
         Matrix m = new Matrix();
+        if (rot != 0) m.postRotate(rot, tvW / 2f, tvH / 2f);
+        m.postScale(dw / tvW, dh / tvH, tvW / 2f, tvH / 2f);
         if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
             m.postScale(-1f, 1f, tvW / 2f, tvH / 2f);
         }

@@ -25,6 +25,10 @@ public class PmDialog {
     private boolean centerChoices;       // 勾选列表文字也居中（无勾选项时用）
     private String headerLabel;          // 列表上方的一行操作（如「＋ 新建分组」）
     private Runnable onHeader;
+    private int maxRows;                 // 列表超过这么多行就滚动（0 = 不限）
+    private String footerLabel;          // 列表最底部的一行操作（如「取消」）
+    private Runnable onFooter;
+    private boolean footerDanger = true; // 底部操作是否用危险红
     private String inputText, inputHint;
     private boolean danger;
     private String[] actions;     // 竖排操作
@@ -52,6 +56,14 @@ public class PmDialog {
 
     /** 勾选列表文字居中（列表没有勾选项时用） */
     public PmDialog choicesCenter() { centerChoices = true; return this; }
+
+    /** 列表最多显示 maxRows 行，超出的滚动选择 */
+    public PmDialog limitRows(int n) { maxRows = n; return this; }
+
+    /** 列表最底部加一行操作（默认红色），如「取消」 */
+    public PmDialog footer(String label, Runnable cb) {
+        footerLabel = label; onFooter = cb; return this;
+    }
 
     /** 列表上方加一行主题色操作，如「＋ 新建分组」；该行下方带分割线 */
     public PmDialog header(String label, Runnable cb) {
@@ -207,6 +219,8 @@ public class PmDialog {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
         }
         if (choices != null) {
+            LinearLayout box = new LinearLayout(act);
+            box.setOrientation(LinearLayout.VERTICAL);
             for (int i = 0; i < choices.length; i++) {
                 final int idx = i;
                 LinearLayout row = new LinearLayout(act);
@@ -215,7 +229,7 @@ public class PmDialog {
                 if (i > 0) {
                     View line = new View(act);
                     line.setBackgroundColor(Theme.STROKE_SOFT);
-                    card.addView(line, new LinearLayout.LayoutParams(
+                    box.addView(line, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
                 }
                 TextView t = new TextView(act);
@@ -233,8 +247,34 @@ public class PmDialog {
                     dlg.dismiss();
                     if (onChoice != null) onChoice.on(idx);
                 });
-                card.addView(row);
+                box.addView(row);
             }
+            if (maxRows > 0 && choices.length > maxRows) {
+                // 超过限定行数：固定高度 + 可滚动
+                android.widget.ScrollView sv = new android.widget.ScrollView(act);
+                sv.setVerticalScrollBarEnabled(true);
+                sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+                sv.addView(box);
+                card.addView(sv, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46) * maxRows));
+            } else {
+                card.addView(box);
+            }
+        }
+
+        if (footerLabel != null) {
+            View fline = new View(act);
+            fline.setBackgroundColor(Theme.STROKE_SOFT);
+            card.addView(fline, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            TextView ft = new TextView(act);
+            ft.setText(footerLabel);
+            ft.setTextSize(15);
+            ft.setTextColor(footerDanger ? Theme.DANGER : Theme.TEXT);
+            ft.setGravity(Gravity.CENTER);
+            ft.setPadding(0, dp(14), 0, dp(14));
+            ft.setOnClickListener(v -> { dlg.dismiss(); if (onFooter != null) onFooter.run(); });
+            card.addView(ft);
         }
 
         boolean hasButtons = (okText != null || onOk != null || inputHint != null || inputText != null

@@ -1474,6 +1474,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < gs.size(); i++) names[i + 1] = gs.get(i).name;
         PmDialog.of(this)
                 .header("＋ 新建分组", this::newGroupThenMove)
+                .limitRows(11)          // 未分组 + 最多 10 个自定义分组，再多就滚动
+                .footer("取消", null)
                 .choicesCenter()
                 .choices(names, -1, w -> {
                     String gid = w == 0 ? "" : gs.get(w - 1).id;

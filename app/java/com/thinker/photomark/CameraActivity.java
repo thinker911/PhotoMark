@@ -55,7 +55,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private PreviewView previewView;
     private View frameView;
     private LinearLayout topBar, bottomBar, zoomRow;
-    private View flashBtn;
+    private TextView flashBtn;
 
     private ProcessCameraProvider provider;
     private Preview preview;
@@ -163,27 +163,15 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
-        FrameLayout flashPill = new FrameLayout(this);
-        GradientDrawable fbg = new GradientDrawable();
-        fbg.setColor(0x66000000);
-        fbg.setCornerRadius(dp(14));
-        flashPill.setBackground(fbg);
-        flashPill.setPadding(dp(10), dp(8), dp(10), dp(8));
-        final android.widget.ImageView flashIcon = new android.widget.ImageView(this);
-        flashIcon.setImageDrawable(new BoltDrawable(0x8CF2F6F9));
-        FrameLayout.LayoutParams fip = new FrameLayout.LayoutParams(dp(18), dp(18));
-        fip.gravity = Gravity.CENTER;
-        flashPill.addView(flashIcon, fip);
-        flashPill.setOnClickListener(v -> {
+        flashBtn = pill("闪光灯 关", 0xFFF2F6F9, 0x66000000);
+        flashBtn.setOnClickListener(v -> {
             flashOn = !flashOn;
-            flashIcon.setImageDrawable(new BoltDrawable(flashOn ? 0xFFFFD54A : 0x8CF2F6F9));
+            flashBtn.setText(flashOn ? "闪光灯 开" : "闪光灯 关");
             if (imageCapture != null) {
                 imageCapture.setFlashMode(flashOn
                         ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF);
             }
         });
-        flashPill.setContentDescription("闪光灯");
-        flashBtn = flashPill;
         top.addView(flashBtn);
 
         TextView rot = pill("旋转", 0xFFF2F6F9, 0x66000000);
@@ -312,42 +300,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         lp.topMargin = centerY - lh / 2;
         previewView.setLayoutParams(lp);
-        if (chrome != null) {
-            boolean cswap = (uiDeg % 180) != 0;
-            FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cswap ? vh : vw, cswap ? vw : vh);
-            cp.gravity = Gravity.CENTER;
-            chrome.setLayoutParams(cp);
-        }
         if (frameView != null) {
             FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(lw, lh);
             fp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             fp.topMargin = centerY - lh / 2;
             frameView.setLayoutParams(fp);
         }
-    }
-
-    /** 手绘闪电图标，免图片资源 */
-    static class BoltDrawable extends android.graphics.drawable.Drawable {
-        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        BoltDrawable(int color) {
-            p.setColor(color);
-            p.setStyle(android.graphics.Paint.Style.FILL);
-        }
-        @Override public void draw(android.graphics.Canvas c) {
-            android.graphics.Rect b = getBounds();
-            float s = Math.min(b.width(), b.height()) / 24f;
-            float ox = b.left + (b.width() - 24 * s) / 2f;
-            float oy = b.top + (b.height() - 24 * s) / 2f;
-            float[][] pts = {{13, 2}, {4, 14}, {11, 14}, {9, 22}, {20, 9}, {13, 9}};
-            android.graphics.Path path = new android.graphics.Path();
-            path.moveTo(ox + pts[0][0] * s, oy + pts[0][1] * s);
-            for (int i = 1; i < pts.length; i++) path.lineTo(ox + pts[i][0] * s, oy + pts[i][1] * s);
-            path.close();
-            c.drawPath(path, p);
-        }
-        @Override public void setAlpha(int a) { p.setAlpha(a); }
-        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private TextView pill(String text, int color, int bgColor) {
@@ -527,16 +485,14 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
-        // 文字与胶囊跟着手机真实朝向转，横屏时整体 90/270，读起来是正的
-        uiDeg = (base * 90 + manualRot) % 360;
+        uiDeg = deg;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览
             if (imageCapture != null) imageCapture.setTargetRotation(base);
             if (previewView != null) previewView.setRotation(deg);
             if (frameView != null) frameView.setRotation(deg);
-            if (chrome != null) chrome.setRotation(uiDeg);
-            PmToast.rotation = uiDeg;
+            PmToast.rotation = deg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }

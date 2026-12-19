@@ -278,7 +278,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
         android.content.SharedPreferences sp0 = getSharedPreferences("cam", MODE_PRIVATE);
         uiRotByBase[1] = sp0.getInt("ui1", 90);
-        uiRotByBase[3] = sp0.getInt("ui3", 90);
+        uiRotByBase[3] = sp0.getInt("ui3", 270);
         setupOrientationSensor();
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {

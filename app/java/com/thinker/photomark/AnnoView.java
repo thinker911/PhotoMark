@@ -338,7 +338,6 @@ public class AnnoView extends View {
             }
             case MotionEvent.ACTION_MOVE: {
                 if (Math.hypot(x - downRawX, y - downRawY) > dpx(12)) movedFar = true;
-                if (noDrag) return true;    // 文字工具：滑动一律不处理
                 if (handleIdx >= 0 && selected != null) {
                     RectF rr = imgRect();
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
@@ -368,6 +367,10 @@ public class AnnoView extends View {
                     return true;
                 }
                 if (active == null) return true;
+                if (noDrag) {       // 文字工具：空白处滑动不建任何东西（选中/拖动/缩放照常）
+                    invalidate();
+                    return true;
+                }
                 float cx = nx(x), cy = ny(y);
                 if (active.type == Anno.TEXT) {
                     active.x1 = Math.max(0.02f, Math.min(0.98f, cx));

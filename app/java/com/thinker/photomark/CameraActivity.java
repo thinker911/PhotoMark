@@ -104,7 +104,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         Theme.apply(this);
         // 相机页永远是深色取景界面，状态栏也保持黑
         try {
-            getWindow().setStatusBarColor(0xFF000000);
+            getWindow().setStatusBarColor(0xFF070A0D);   // 与顶栏底色一致，别露出一条纯黑
             android.view.View dv = getWindow().getDecorView();
             dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         } catch (Exception ignored) { }

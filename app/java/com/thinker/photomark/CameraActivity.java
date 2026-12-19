@@ -476,18 +476,19 @@ public class CameraActivity extends Activity implements LifecycleOwner {
      * 手指把手机逆时针转 90°（+x 轴朝上）时，画面要逆时针纠正 90°，即顺时针转 270°。
      */
     private void applyPreviewRotation() {
-        int base = devRotation;                    // 0/1/2/3 手机真实朝向
+        // 预览：CameraX 按屏幕(固定竖屏)出图，再按重力测到的真实朝向把画面转正
+        // 成片：交给 CameraX 的 targetRotation 出正立图（已确认正确）
+        int base = devRotation;                    // 0/1/2/3，由加速度计重力分量算出
         int manual = (manualRot / 90) % 4;
-        int target = (base + manual) % 4;          // 预览与成片用同一个方向源
-        int chromeDeg = (base * 90 + manualRot) % 360;
-        previewDeg = 0;
-        uiDeg = chromeDeg;
+        int deg = (base * 90 + manualRot) % 360;
+        previewDeg = deg;
+        uiDeg = deg;
         try {
-            if (preview != null) preview.setTargetRotation(target);
-            if (imageCapture != null) imageCapture.setTargetRotation(target);
-            if (previewView != null) previewView.setRotation(0);
-            if (frameView != null) frameView.setRotation(0);
-            PmToast.rotation = chromeDeg;
+            if (preview != null) preview.setTargetRotation(0);
+            if (imageCapture != null) imageCapture.setTargetRotation((base + manual) % 4);
+            if (previewView != null) previewView.setRotation(deg);
+            if (frameView != null) frameView.setRotation(deg);
+            PmToast.rotation = deg;
         } catch (Throwable ignored) { }
         layoutFrame();
     }

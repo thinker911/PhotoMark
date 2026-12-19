@@ -62,7 +62,7 @@ public class CameraActivity extends Activity {
     private TextView flashBtn;
     private LinearLayout zoomRow;
     private LinearLayout topBar, bottomBar;   // 取景框在两者之间居中，避免被控制条压住
-    private final float[] zoomPresets = {0.7f, 1f, 2f, 3f, 5f};
+    private final float[] zoomPresets = {0.75f, 1f, 2f, 3f, 5f};
     private String mainId, wideId;      // 主摄 / 超广角
     private boolean preferWide = false; // 当前是否用超广角
     private float baseZoom = 1f;        // 该镜头的基准倍率（超广角记为 0.7）
@@ -332,13 +332,33 @@ public class CameraActivity extends Activity {
         return ratioMode ? zoom : baseZoom * zoom;
     }
 
+    /**
+     * 预览倍率单独标定，不影响拍照：
+     * 0.75 -> 设备可达的最广预览，1 -> 0.75，2 -> 1，3 -> 2，5 -> 3。
+     * 档位之间线性过渡，避免双指缩放时跳变。
+     */
+    private float previewZoomFor(float captureZoom) {
+        if (!ratioMode) return captureZoom;
+        float[] in = {0.75f, 1f, 2f, 3f, 5f};
+        float widest = Math.max(0.5f, minZoom);
+        float[] out = {widest, 0.75f, 1f, 2f, 3f};
+        if (captureZoom <= in[0]) return out[0];
+        for (int i = 1; i < in.length; i++) {
+            if (captureZoom <= in[i]) {
+                float t = (captureZoom - in[i - 1]) / (in[i] - in[i - 1]);
+                return out[i - 1] + t * (out[i] - out[i - 1]);
+            }
+        }
+        return out[out.length - 1] + 0.5f * (captureZoom - in[in.length - 1]);
+    }
+
     private void setDisplayZoom(float target) {
         setDisplayZoom(target, true);
     }
 
     /** 按显示倍率切换：优先走逻辑相机变焦比例，其次切独立超广角镜头 */
     private void setDisplayZoom(float target, boolean rebuild) {
-        float lo = canWide() ? 0.7f : 1f;
+        float lo = canWide() ? 0.75f : 1f;
         target = Math.max(lo, Math.min(maxZoom, target));
         if (ratioMode) {
             zoom = target;
@@ -658,10 +678,11 @@ public class CameraActivity extends Activity {
             b.set(CaptureRequest.FLASH_MODE, CameraCharacteristics.FLASH_MODE_OFF);
             if (previewSurface == null) previewSurface = new Surface(tv.getSurfaceTexture());
             b.addTarget(previewSurface);
+            float previewZoom = previewZoomFor(zoom);
             if (ratioMode) {
-                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, zoom)));
+                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom, Math.min(maxZoom, previewZoom)));
             } else {
-                Rect crop = cropFor(zoom);
+                Rect crop = cropFor(previewZoom);
                 if (crop != null) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
             }
             session.setRepeatingRequest(b.build(), null, bg);

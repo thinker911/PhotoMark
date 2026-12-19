@@ -280,8 +280,16 @@ public class MainActivity extends Activity {
         bar.addView(smallBtn("导出", this::exportSelected),
                 new LinearLayout.LayoutParams(0, dp(40), 1));
         View s2 = new View(this); bar.addView(s2, new LinearLayout.LayoutParams(dp(8), 1));
-        bar.addView(smallBtn("删除", this::deleteSelected),
-                new LinearLayout.LayoutParams(0, dp(40), 1));
+        // 删除改成红色图标，靠最右侧固定宽度
+        FrameLayout delWrap = new FrameLayout(this);
+        delWrap.setBackground(round(Theme.CARD2, dp(12), dp(1), Theme.STROKE));
+        ImageView delIcon = new ImageView(this);
+        delIcon.setImageBitmap(Icons.make(this, Icons.TRASH, Theme.DANGER, dp(20)));
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(20), dp(20));
+        dlp.gravity = Gravity.CENTER;
+        delWrap.addView(delIcon, dlp);
+        delWrap.setOnClickListener(v -> deleteSelected());
+        bar.addView(delWrap, new LinearLayout.LayoutParams(dp(52), dp(40)));
         return bar;
     }
 

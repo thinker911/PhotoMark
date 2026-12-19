@@ -53,7 +53,7 @@ public class AnnoView extends View {
     private float downRawX, downRawY;
     public Listener listener;
 
-    // ── 双指缩放（1.0x ~ 8.0x）：只影响显示，不影响标注坐标与保存
+    // ── 双指缩放（1.0x ~ 5.0x）：只影响显示，不影响标注坐标与保存
     private float zoom = 1f, panX = 0f, panY = 0f;
     private boolean pinching, swallow;
     private float pinchStartDist, pinchStartZoom, pinchBaseX, pinchBaseY;
@@ -578,7 +578,7 @@ public class AnnoView extends View {
 
     private void movePinch(MotionEvent e) {
         float d = Math.max(1f, pinchDist(e));
-        float z = Math.max(1f, Math.min(8f, pinchStartZoom * d / pinchStartDist));
+        float z = Math.max(1f, Math.min(5f, pinchStartZoom * d / pinchStartDist));
         float fx = (e.getX(0) + e.getX(1)) / 2f, fy = (e.getY(0) + e.getY(1)) / 2f;
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         zoom = z;

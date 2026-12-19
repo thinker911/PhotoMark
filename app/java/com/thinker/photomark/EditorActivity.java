@@ -642,10 +642,7 @@ public class EditorActivity extends Activity implements AnnoView.Listener {
     }
 
     private int[] tierSize() {
-        String t = getSharedPreferences("pm", MODE_PRIVATE).getString("tier", "mid");
-        if (t.equals("high")) return new int[]{96, 4096};
-        if (t.equals("low")) return new int[]{82, 1600};
-        return new int[]{88, 2560};
+        return Export.tierQuality(this);
     }
 
     @Override

@@ -1551,7 +1551,7 @@ public class MainActivity extends Activity {
         int n = 0;
         for (Store.Photo p : Store.photos()) {
             if (selected.contains(p.id)) {
-                try { Export.exportPlain(this, p); n++; } catch (Exception ignored) { }
+                try { Export.exportFinal(this, p); n++; } catch (Exception ignored) { }
             }
         }
         toast("已导出 " + n + " 张到 Pictures/PhotoMark");

@@ -512,8 +512,10 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         // 横屏把握时画面还需再补 90°（真机实测：点一次「旋转」才正）
         if (base == 1 || base == 3) deg = (deg + 90) % 360;
         previewDeg = deg;
-        // 标记的图标/胶囊：绕原中心再转 90°，横屏时显示为横向；可再用「旋转」微调
-        uiDeg = (deg + 90 + manualRot) % 360;
+        // 横屏：文字/胶囊绕原中心再转 90°（显示为横向）；竖屏：必须回到 0°
+        boolean land = (base == 1 || base == 3);
+        if (!land) manualRot = 0;          // 回到竖屏一律清零，保证一定回正
+        uiDeg = ((land ? deg + 90 : 0) + manualRot) % 360;
         try {
             if (preview != null) preview.setTargetRotation(0);
             // 成片方向已确认正确，不跟随「旋转」按钮，按钮只用于微调预览

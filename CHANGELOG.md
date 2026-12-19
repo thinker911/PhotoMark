@@ -1,3 +1,9 @@
+## v1.0.119
+
+- 相机页窗口固定竖屏，界面布局完全不随手机方向变化
+- 新增重力传感器判断手机真实朝向，预览与成片的旋转由它驱动（横着拿手机时画面正立）
+- 成片沿取景框比例中心裁剪，所见即所得不变
+
 ## v1.0.118
 
 - 修复「CameraX is not configured properly」：补上 camera-camera2 在 manifest 里的 MetadataHolderService 声明（CameraX 靠它找到默认实现）

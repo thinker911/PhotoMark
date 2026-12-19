@@ -573,36 +573,39 @@ public class CameraActivity extends Activity {
      * 方形被裁成竖屏取景，等于白白放大一倍——这就是取景比成片“放大”的根因。
      */
     private Size choosePreview(Size[] ps, Size pic) {
-        // 对齐传感器有效阵列（4096x3072 = 4:3），避免方形流裁掉阵列一边。
-        double target;
-        if (activeArray != null && activeArray.width() > 0 && activeArray.height() > 0) {
-            target = (double) Math.min(activeArray.width(), activeArray.height())
-                    / (double) Math.max(activeArray.width(), activeArray.height());
-        } else {
-            target = (double) Math.min(pic.getWidth(), pic.getHeight())
-                    / (double) Math.max(pic.getWidth(), pic.getHeight());
-        }
+        int vw = Math.max(1, rootF == null ? tv.getWidth() : rootF.getWidth());
+        int vh = Math.max(1, rootF == null ? tv.getHeight() : rootF.getHeight());
+        boolean wantPortrait = vh >= vw;
+        double picAspect = (double) Math.min(pic.getWidth(), pic.getHeight())
+                / (double) Math.max(pic.getWidth(), pic.getHeight());
+        double target = wantPortrait ? picAspect : 1.0 / picAspect;
+
         Size best = null;
         double bestScore = Double.MAX_VALUE;
         Size fallback = null;
         long fallbackArea = -1;
         for (Size s : ps) {
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
             int mx = Math.max(s.getWidth(), s.getHeight());
             int mn = Math.min(s.getWidth(), s.getHeight());
             if (mx > 1920 || mn < 720) continue;
             long area = (long) s.getWidth() * s.getHeight();
             if (area > fallbackArea) { fallbackArea = area; fallback = s; }
-            double a = (double) mn / (double) mx;
+            double a = (double) s.getWidth() / (double) s.getHeight();
+            // 比例差为主，面积大为辅（都取对数，量纲一致）
             double score = Math.abs(Math.log(a / target)) * 8.0 - Math.log(mx) * 0.05;
             if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best != null) return best;
         if (fallback != null) return fallback;
+        // 实在没有可用的小尺寸，再退到不设上限里最接近比例的
         Size any = ps[0];
         double anyScore = Double.MAX_VALUE;
         for (Size s : ps) {
-            double a = (double) Math.min(s.getWidth(), s.getHeight())
-                    / (double) Math.max(s.getWidth(), s.getHeight());
+            boolean sPortrait = s.getHeight() >= s.getWidth();
+            if (sPortrait != wantPortrait) continue;
+            double a = (double) s.getWidth() / (double) s.getHeight();
             double score = Math.abs(Math.log(a / target));
             if (score < anyScore) { anyScore = score; any = s; }
         }
@@ -725,7 +728,7 @@ public class CameraActivity extends Activity {
         // TextureView 默认把缓冲非等比拉伸铺满自身，所以矩阵要三步走：
         // ① 先抵消默认拉伸（让画面回到缓冲的真实比例）② 旋转 ③ 统一倍率等比铺满
         // 每一步都绕视图中心，顺序错了就会像上一版那样被拉成一条横带
-        boolean swap = ((rot + sensorOrientation) % 180) != 0;
+        boolean swap = (rot % 180) != 0;
         float k = swap
                 ? Math.max(tvW / bh, tvH / bw)
                 : Math.max(tvW / bw, tvH / bh);

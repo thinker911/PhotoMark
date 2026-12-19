@@ -323,6 +323,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         }
         starting = true;
         try {
+            // 双保险：即使 manifest 里的 MetadataHolderService 未生效，也显式指定 Camera2 实现
+            try {
+                ProcessCameraProvider.configureInstance(
+                        androidx.camera.camera2.Camera2Config.defaultConfig());
+            } catch (Throwable ignored) {
+            }
             ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(this);
             future.addListener(() -> {
                 try {

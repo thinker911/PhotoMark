@@ -36,6 +36,16 @@
             android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
 
+        <!-- CameraX 默认实现声明（必须与 camera-camera2 的 manifest 一致，否则 Camerax 无法初始化） -->
+        <service
+            android:name="androidx.camera.core.impl.MetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="androidx.camera.core.impl.MetadataHolderService.DEFAULT_CONFIG_PROVIDER"
+                android:value="androidx.camera.camera2.Camera2Config$DefaultProvider" />
+        </service>
+
         <provider
             android:name=".FileProviderX"
             android:authorities="com.thinker.photomark.files"

@@ -1,3 +1,9 @@
+## v1.0.118
+
+- 修复「CameraX is not configured properly」：补上 camera-camera2 在 manifest 里的 MetadataHolderService 声明（CameraX 靠它找到默认实现）
+- 启动前显式配置 Camera2 实现作为双保险
+- 其余相机逻辑与 v1.0.117 相同
+
 ## v1.0.117
 
 - 修复点击相机闪退：补齐 CameraX 需要的 lifecycle-livedata（MediatorLiveData），此前 dex 里缺这个类，一旦读取变焦状态就崩

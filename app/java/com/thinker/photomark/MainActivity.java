@@ -89,6 +89,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 从设置页换了主题回来：整页重建一次，否则首页还是旧配色
+        Theme.apply(this);
+        if (uiDark != Theme.dark) { recreate(); return; }
         reload();
         verifyFilesOnce();
         flushPendingDelete();
@@ -115,7 +118,10 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    private boolean uiDark = true;      // 当前界面是按哪套配色搭的
+
     private void buildUI() {
+        uiDark = Theme.dark;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Theme.BG);

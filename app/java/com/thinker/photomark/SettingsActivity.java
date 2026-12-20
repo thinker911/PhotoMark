@@ -203,7 +203,7 @@ public class SettingsActivity extends Activity {
         LinearLayout c2 = PmUi.card(this);
         c2.addView(PmUi.title(this, "自动备份"));
 
-        LinearLayout davRow = PmUi.row(this, "WebDAV", "", true);
+        LinearLayout davRow = PmUi.row(this, "备份服务器", "", true);
         LinearLayout.LayoutParams drLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         drLp.topMargin = dp(14);
@@ -357,8 +357,8 @@ public class SettingsActivity extends Activity {
     }
 
     private void applyDavStatus() {
-        boolean ok = !sp.getString("dav_url", "").isEmpty();
-        davStatus.setText(ok ? "已配置" : "未配置");
+        boolean ok = !Remote.dirUrl(this).isEmpty();
+        davStatus.setText(ok ? Remote.typeName(this) : "未配置");
         davStatus.setTextColor(ok ? 0xFF7CF59B : Theme.TEXT2);
     }
 
@@ -439,17 +439,17 @@ public class SettingsActivity extends Activity {
         loading.setPadding(0, dp(6), 0, dp(4));
         backupBox.addView(loading);
 
-        final String base = AutoBackup.base(sp);
+        final String base = Remote.dirUrl(this);
         AutoBackup.list(this, items -> {
             if (items == null) {
                 backupBox.removeAllViews();
-                String e = WebDav.lastError;
+                String e = Remote.lastError(this);
                 addHint("读取失败：" + (e == null || e.isEmpty() ? "未连接或地址为空" : e));
                 return;
             }
             if (!items.isEmpty()) { renderList(items, base, null); return; }
             // 备份目录空：旧版本可能把文件传到了上级目录
-            String parent = WebDav.parentUrl(base);
+            String parent = Remote.parentUrl(this, base);
             if (parent == null || parent.equals(base)) {
                 backupBox.removeAllViews();
                 addHint("服务器上还没有备份文件（目录：" + shortUrl(base) + "）");
@@ -590,12 +590,12 @@ public class SettingsActivity extends Activity {
     /** 把服务器上的备份下载到手机 Download/PhotoMark */
     private void downloadItem(final WebDav.Item it) {
         PmToast.show(this, "开始下载…");
-        final String url = listBase != null ? listBase : AutoBackup.base(sp);
+        final String url = listBase != null ? listBase : Remote.dirUrl(this);
         final String user = sp.getString("dav_user", "");
         final String pass = sp.getString("dav_pass", "");
         final File tmp = new File(getCacheDir(), "dl.pmbak");
         new Thread(() -> {
-            final String err = WebDav.get(url, user, pass, it.name, tmp);
+            final String err = Remote.get(this, url, it.name, tmp);
             String out = null;
             if (err == null) {
                 try { out = saveToDownloads(it.name, tmp); }

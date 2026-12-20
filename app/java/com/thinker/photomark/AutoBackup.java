@@ -31,7 +31,7 @@ public class AutoBackup {
     /** 是否到期 */
     public static boolean due(Context c) {
         SharedPreferences p = sp(c);
-        String url = p.getString("dav_url", "");
+        String url = Remote.isSmb(c) ? p.getString("smb_host", "") : p.getString("dav_url", "");
         if (url == null || url.isEmpty()) return false;
         if (!p.getBoolean("auto", true)) return false;
         int days = p.getInt("days", 7);
@@ -55,10 +55,8 @@ public class AutoBackup {
     /** 立即备份一次（后台线程） */
     public static void run(final Context c, final Callback cb) {
         final SharedPreferences p = sp(c);
-        final String url = base(p);
-        final String user = p.getString("dav_user", "");
-        final String pass = p.getString("dav_pass", "");
-        if (url.isEmpty()) { if (cb != null) cb.done(false, "请先设置 WebDAV 地址"); return; }
+        final String url = Remote.dirUrl(c);
+        if (url.isEmpty()) { if (cb != null) cb.done(false, "请先在服务器配置里填好地址"); return; }
         if (p.getBoolean("wifi", true) && !onWifi(c)) {
             if (cb != null) cb.done(false, "当前不是 WiFi，已跳过上传");
             return;
@@ -70,7 +68,7 @@ public class AutoBackup {
             String name = "PhotoMark-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".pmbak";
             try {
                 Backup.exportToFile(c, tmp);
-                String err = WebDav.put(url, user, pass, tmp, name);
+                String err = Remote.put(c, tmp, name);
                 final String note = "OK_PARENT".equals(err) ? "（填写的目录不可写，已传到上级目录）" : "";
                 if (err == null || "OK_PARENT".equals(err)) {
                     p.edit().putLong("dav_last", System.currentTimeMillis())
@@ -106,8 +104,7 @@ public class AutoBackup {
     public interface ListCallback { void done(List<WebDav.Item> items); }
 
     public static void list(final Context c, final ListCallback cb) {
-        final SharedPreferences p = sp(c);
-        listUrl(c, base(p), cb);
+        listUrl(c, Remote.dirUrl(c), cb);
     }
 
     /** 列指定目录（不一定是配置里的备份目录） */
@@ -118,7 +115,7 @@ public class AutoBackup {
         final String pass = p.getString("dav_pass", "");
         if (url == null || url.isEmpty()) { cb.done(null); return; }
         new Thread(() -> {
-            final List<WebDav.Item> items = WebDav.list(url, user, pass);
+            final List<WebDav.Item> items = Remote.list(c, url);
             new android.os.Handler(c.getMainLooper()).post(() -> cb.done(items));
         }).start();
     }

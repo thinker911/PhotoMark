@@ -126,3 +126,10 @@ CHANGELOG.md                逐版更新记录
 个人自用工具，按自己的使用习惯一路改出来的。有问题欢迎提 Issue，但不保证响应速度。
 
 除 CameraX 外没有第三方依赖；没有统计、没有服务器，照片只存在本机和你自己配置的 WebDAV 上。
+
+
+## 第三方组件
+
+- CameraX（AndroidX，Apache-2.0）：相机预览与拍照
+- jcifs-ng 2.1.10（LGPL-2.1）：SMB/CIFS 备份
+- SLF4J 1.7.36（MIT）：jcifs-ng 的日志接口

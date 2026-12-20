@@ -3,6 +3,8 @@ package com.thinker.photomark;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 
 import java.io.File;
@@ -45,9 +47,27 @@ public class AutoBackup {
         return System.currentTimeMillis() - last >= days * 24L * 60L * 60L * 1000L;
     }
 
+    /**
+     * 是否在「不心疼流量」的网络上：WiFi、有线，或系统标记为不计量的网络。
+     * 早先用 getActiveNetworkInfo().getType()==WIFI 判断，双卡 + VoWiFi / 强制门户 / 热点场景下
+     * 常把 WiFi 报成移动网络，导致明明连着 WiFi 也被跳过。
+     */
     private static boolean onWifi(Context c) {
         try {
             ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                for (Network n : cm.getAllNetworks()) {
+                    NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                    if (nc == null) continue;
+                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                            || nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
             NetworkInfo ni = cm.getActiveNetworkInfo();
             return ni != null && ni.isConnected() && ni.getType() == ConnectivityManager.TYPE_WIFI;
         } catch (Exception e) {
@@ -63,7 +83,7 @@ public class AutoBackup {
         final String url = Remote.dirUrl(c);
         if (url.isEmpty()) { if (cb != null) cb.done(false, "请先在服务器配置里填好地址"); return; }
         if (p.getBoolean("wifi", true) && !onWifi(c)) {
-            if (cb != null) cb.done(false, "当前不是 WiFi，已跳过上传");
+            if (cb != null) cb.done(false, "当前网络按流量计费，已跳过上传（可关掉「仅 WiFi」）");
             return;
         }
         final File tmp = new File(c.getCacheDir(), "pmbak.tmp");

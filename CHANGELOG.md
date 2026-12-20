@@ -1,3 +1,12 @@
+## v1.1.50
+
+- 修点「系统设置」闪退：jcifs-ng 连 SMB 时要 BouncyCastle 的 ASN1 类，之前没打进包，抛 NoClassDefFoundError
+- 补入精简版 BouncyCastle（只留 asn1 / crypto / util / internal，去掉 pqc 与 jcajce，约 1.7MB）
+- NTLM 要用的 MD4 系统不提供，自己实现了一个（对照 openssl 校验空串、abc、password 与多块输入）
+- 用同名占位 Provider 顶替会连带 4MB 代码的 BouncyCastleProvider，只登记 MD4
+- 打包 dex 改成 classes*.dex 通配，避免方法数超限时被静默丢掉
+- APK 2.1MB → 2.8MB
+
 ## v1.1.49
 
 - 新增闪退记录：App 异常退出时把堆栈写到本地，下次打开会弹「上次闪退了」，可一键复制

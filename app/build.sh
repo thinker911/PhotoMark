@@ -6,8 +6,8 @@ JAR=$SDK/platforms/android-33/android.jar
 JAVA=/home/user/jdk17/bin/java
 JAVAC=/home/user/jdk17/bin/javac
 KEYTOOL=/home/user/jdk17/bin/keytool
-VER=1.1.49
-VC=260
+VER=1.1.50
+VC=261
 OUT=build
 PKG=com.thinker.photomark
 LIBS=$(pwd)/libs
@@ -43,7 +43,7 @@ $BT/d8 --release --min-api 26 --lib $JAR --output $OUT \
   $(find $OUT/classes -name '*.class') $LIBS/*.jar >/dev/null
 
 echo "[5/8] 打包 dex"
-cd $OUT && cp base.apk unsigned.apk && zip -q -j unsigned.apk classes.dex && cd ..
+cd $OUT && cp base.apk unsigned.apk && zip -q -j unsigned.apk classes*.dex && cd ..
 
 echo "[6/8] zipalign"
 $BT/zipalign -f 4 $OUT/unsigned.apk $OUT/aligned.apk

@@ -506,7 +506,7 @@ public class SettingsActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView n = new TextView(this);
-        n.setText(it.name.replace(".pmbak", ""));
+        n.setText(prettyName(it.name));
         n.setTextColor(Theme.TEXT);
         n.setTextSize(13);
         n.setSingleLine();
@@ -526,6 +526,24 @@ public class SettingsActivity extends Activity {
         dl.setOnClickListener(v -> downloadItem(it));
         r.addView(dl);
         return r;
+    }
+
+    /** 备份文件名在列表里显示成 PhotoMark_2026/12/20-14:05（服务器上的真实文件名不变） */
+    private String prettyName(String raw) {
+        String base = raw.endsWith(".pmbak") ? raw.substring(0, raw.length() - 6) : raw;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^PhotoMark-(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})$").matcher(base);
+        if (m.matches()) {
+            return "PhotoMark_" + m.group(1) + "/" + m.group(2) + "/" + m.group(3)
+                    + "-" + m.group(4) + ":" + m.group(5);
+        }
+        java.util.regex.Matcher m2 = java.util.regex.Pattern
+                .compile("^PhotoMark_(\\d{4})-(\\d{2})-(\\d{2})[_-](\\d{2})-(\\d{2})$").matcher(base);
+        if (m2.matches()) {
+            return "PhotoMark_" + m2.group(1) + "/" + m2.group(2) + "/" + m2.group(3)
+                    + "-" + m2.group(4) + ":" + m2.group(5);
+        }
+        return base;
     }
 
     /** WebDAV 返回的日期字符串压成 MM-dd HH:mm */

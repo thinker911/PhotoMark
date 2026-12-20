@@ -539,7 +539,11 @@ public class SettingsActivity extends Activity {
                     in.setTimeZone(java.util.TimeZone.getTimeZone("GMT"));
                     Date d = in.parse(s2);
                     if (d != null) {
-                        SimpleDateFormat out = new SimpleDateFormat("MM-dd HH:mm", Locale.US);
+                        java.util.Calendar now = java.util.Calendar.getInstance();
+                        java.util.Calendar then = java.util.Calendar.getInstance();
+                        then.setTime(d);
+                        boolean sameYear = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR);
+                        SimpleDateFormat out = new SimpleDateFormat(sameYear ? "MM-dd HH:mm" : "yyyy-MM-dd HH:mm", Locale.US);
                         out.setTimeZone(java.util.TimeZone.getDefault());
                         return out.format(d);
                     }

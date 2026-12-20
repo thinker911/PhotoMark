@@ -64,6 +64,7 @@ public class AutoBackup {
             return;
         }
         final File tmp = new File(c.getCacheDir(), "pmbak.tmp");
+        PmToast.show(c, "备份上传中……");
         p.edit().putBoolean("dav_uploading", true).remove("dav_fail_msg").apply();
         new Thread(() -> {
             String name = "PhotoMark-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".pmbak";

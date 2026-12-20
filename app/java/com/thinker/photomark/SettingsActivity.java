@@ -374,7 +374,6 @@ public class SettingsActivity extends Activity {
     }
 
     private void backupNow() {
-        PmToast.show(this, "正在上传…");
         AutoBackup.run(this, (ok, msg) -> {
             refreshUpStatus();
             PmToast.show(this, ok ? "备份成功" : ("备份失败：" + msg), Toast.LENGTH_LONG);

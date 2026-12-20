@@ -250,13 +250,18 @@ public class SettingsActivity extends Activity {
 
         // ── 最近备份
         LinearLayout c3 = PmUi.card(this);
+        // 标题与小字按基线对齐：小字底部贴着「最近备份」的底部
         LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(PmUi.title(this, "最近备份"));
+        titleRow.setBaselineAligned(true);
+        titleRow.setBaselineAlignedChildIndex(0);
+        TextView titleTv = PmUi.title(this, "最近备份");
+        titleTv.setIncludeFontPadding(false);
+        titleRow.addView(titleTv);
         TextView tip = new TextView(this);
         tip.setText("（点击恢复图标即可恢复备份）");
         tip.setTextSize(11);
         tip.setTextColor(Theme.TEXT2);
+        tip.setIncludeFontPadding(false);
         tip.setPadding(dp(8), 0, 0, 0);
         titleRow.addView(tip);
         c3.addView(titleRow);

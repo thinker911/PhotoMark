@@ -522,8 +522,8 @@ public class SettingsActivity extends Activity {
         if (note != null) addHint(note);
         if (countTv != null) countTv.setText("共 " + items.size() + " 份");
 
-        final int cap = listExpanded ? 8 : 5;
-        final int n = Math.min(cap, items.size());
+        // 展开后要全量塞进滚动区，靠可视高度限制在 8 行
+        final int n = listExpanded ? items.size() : Math.min(5, items.size());
         for (int i = 0; i < n; i++) {
             backupBox.addView(backupRow(items.get(i)));
             if (i < n - 1) backupBox.addView(thinDivider());

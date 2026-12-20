@@ -84,9 +84,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Crash.install(this);
         Theme.apply(this);
         Store.init(this);
         buildUI();
+        Crash.check(this);
     }
 
     @Override

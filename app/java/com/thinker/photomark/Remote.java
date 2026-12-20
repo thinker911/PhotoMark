@@ -55,6 +55,12 @@ public class Remote {
         return WebDav.get(url, p.getString("dav_user", ""), p.getString("dav_pass", ""), name, out);
     }
 
+    public static String delete(Context c, String url, String name) {
+        SharedPreferences p = sp(c);
+        if (isSmb(c)) return SmbStore.delete(url, p.getString("smb_user", ""), p.getString("smb_pass", ""), name);
+        return WebDav.delete(url, p.getString("dav_user", ""), p.getString("dav_pass", ""), name);
+    }
+
     public static String test(Context c) {
         SharedPreferences p = sp(c);
         if (isSmb(c)) {

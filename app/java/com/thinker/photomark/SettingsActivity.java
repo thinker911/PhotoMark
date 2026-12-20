@@ -528,35 +528,54 @@ public class SettingsActivity extends Activity {
     private View backupRow(final WebDav.Item it) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(9), 0, dp(9));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(4);
         r.setLayoutParams(lp);
 
+        // 文件名 + 大小连在一起靠左
         TextView n = new TextView(this);
         n.setText(prettyName(it.name));
         n.setTextColor(Theme.TEXT);
         n.setTextSize(13);
         n.setSingleLine();
-        r.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        r.addView(n, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (it.size > 0) {
             TextView sz = new TextView(this);
             sz.setText(sizeText(it.size));
-            sz.setTextColor(Theme.ACCENT);
+            sz.setTextColor(Theme.TEXT2);
             sz.setTextSize(12);
             sz.setSingleLine();
-            sz.setPadding(dp(10), 0, dp(16), 0);   // 与下载图标拉开距离
+            sz.setPadding(dp(6), 0, 0, 0);
             r.addView(sz, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        ImageView dl = new ImageView(this);
-        dl.setImageBitmap(Icons.make(this, Icons.RESTORE, Theme.DANGER, dp(20)));
-        dl.setPadding(dp(8), dp(9), 0, dp(9));
-        dl.setOnClickListener(v -> restoreItem(it));
-        r.addView(dl);
+        // 弹性空隙，把两个图标推到右边
+        r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        ImageView rs = new ImageView(this);
+        rs.setImageBitmap(Icons.make(this, Icons.RESTORE, Theme.WARN, dp(20)));
+        rs.setPadding(dp(8), 0, dp(4), 0);
+        rs.setOnClickListener(v -> restoreItem(it));
+        r.addView(rs, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ImageView tr = new ImageView(this);
+        tr.setImageBitmap(Icons.make(this, Icons.TRASH, Theme.DANGER, dp(20)));
+        tr.setPadding(dp(4), 0, 0, 0);
+        tr.setOnClickListener(v -> deleteItem(it));
+        r.addView(tr, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return r;
+    }
+
+    /** 弹窗里显示的一行「文件名 · 大小」 */
+    private String lineOf(WebDav.Item it) {
+        return prettyName(it.name) + "  ·  " + (it.size > 0 ? sizeText(it.size) : "大小未知");
     }
 
     /** 备份文件名在列表里显示成 PhotoMark_2026/12/20-14:05（服务器上的真实文件名不变） */
@@ -632,13 +651,45 @@ public class SettingsActivity extends Activity {
 
     /** 点恢复图标：先弹覆盖确认，红按钮，确认后才下载+恢复 */
     private void restoreItem(final WebDav.Item it) {
+        String line = lineOf(it);
         PmDialog.alert(this, "恢复备份",
-                "将用这一份备份覆盖当前全部数据：\n照片、标注工程、分组。\n覆盖后不能撤销，确定继续？\n\n"
-                        + prettyName(it.name) + "\n下载后自动恢复，期间请别退出")
+                "将用这一份备份覆盖当前全部数据：\n照片、标注工程、分组\n覆盖后不能撤销，确定继续？\n"
+                        + line + "\n下载后自动恢复，期间请别退出")
+                .accent(line)
+                .centerText()
                 .danger()
                 .ok("覆盖恢复", () -> startRestore(it))
                 .cancel("取消", null)
                 .show();
+    }
+
+    /** 点垃圾桶：确认后删掉服务器上的这一份备份 */
+    private void deleteItem(final WebDav.Item it) {
+        String line = lineOf(it);
+        PmDialog.alert(this, "删除备份",
+                "确定删除这一份备份？\n只删服务器上的这一份，本机照片与工程不受影响。\n"
+                        + line + "\n删除后无法找回")
+                .accent(line)
+                .centerText()
+                .danger()
+                .ok("删除", () -> startDelete(it))
+                .cancel("取消", null)
+                .show();
+    }
+
+    private void startDelete(final WebDav.Item it) {
+        final String url = listBase != null ? listBase : Remote.dirUrl(this);
+        new Thread(() -> {
+            String err = Remote.delete(this, url, it.name);
+            runOnUiThread(() -> {
+                if (err == null) {
+                    PmToast.show(this, "已删除", Toast.LENGTH_SHORT);
+                    loadBackups();
+                } else {
+                    PmToast.show(this, "删除失败：" + err, Toast.LENGTH_LONG);
+                }
+            });
+        }).start();
     }
 
     private void startRestore(final WebDav.Item it) {

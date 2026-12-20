@@ -40,6 +40,7 @@ public class Theme {
     public static int ACCENT_INK;
     /** 危险色 */
     public static int DANGER;
+    public static int WARN;
     /** 描边 */
     public static int STROKE;
     public static int STROKE_SOFT;
@@ -104,6 +105,7 @@ public class Theme {
             ACCENT_FILL = 0x0D38C6F4;
             ACCENT_INK = 0xFF04202B;
             DANGER = 0xFFFF5D5D;
+            WARN = 0xFFFF9F43;
             STROKE = 0x1AFFFFFF;
             STROKE_SOFT = 0x14FFFFFF;
             TOGGLE_OFF = 0xFF2A323C;
@@ -124,6 +126,7 @@ public class Theme {
             ACCENT_FILL = 0x140E93C6;
             ACCENT_INK = 0xFFFFFFFF;
             DANGER = 0xFFE23B3B;
+            WARN = 0xFFD97A16;
             STROKE = 0x14202832;
             STROKE_SOFT = 0x0F202832;
             TOGGLE_OFF = 0xFFCBD4DD;

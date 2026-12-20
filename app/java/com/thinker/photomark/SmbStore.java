@@ -247,6 +247,29 @@ public class SmbStore {
         return last == null ? "下载失败" : msg(last);
     }
 
+    public static String delete(String url, String user, String pass, String remoteName) {
+        Exception last = null;
+        for (String u : variants(url)) {
+            try {
+                deleteOnce(u, user, pass, remoteName);
+                return null;
+            } catch (SmbException e) {
+                last = e;
+                if (e.getNtStatus() != 0xC00000CC) break;
+            } catch (Exception e) {
+                last = e;
+                break;
+            }
+        }
+        return last == null ? "删除失败" : msg(last);
+    }
+
+    private static void deleteOnce(String url, String user, String pass, String remoteName) throws Exception {
+        CIFSContext c = ctx(user, pass);
+        SmbFile f = new SmbFile(new SmbFile(url + "/", c), remoteName);
+        f.delete();
+    }
+
     private static String getOnce(String url, String user, String pass, String remoteName, File out) throws Exception {
         CIFSContext c = ctx(user, pass);
         SmbFile src = new SmbFile(new SmbFile(url + "/", c), remoteName);

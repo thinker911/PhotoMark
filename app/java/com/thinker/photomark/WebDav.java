@@ -439,6 +439,18 @@ public class WebDav {
     }
 
     /** 下载到本地文件；返回 null 成功 */
+    /** 删除服务器上的一个文件；返回 null 成功，否则错误描述 */
+    public static String delete(String url, String user, String pass, String remoteName) {
+        String target = join(normalize(url), remoteName);
+        try {
+            Resp r = call("DELETE", target, user, pass, null, null, null, READ);
+            if (r.code >= 200 && r.code < 300) return null;
+            return describe(r, target);
+        } catch (Exception e) {
+            return e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
+        }
+    }
+
     public static String get(String url, String user, String pass, String remoteName, File out) {
         try {
             String cur = join(normalize(url), remoteName);

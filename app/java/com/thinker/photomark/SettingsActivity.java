@@ -489,14 +489,14 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /** 先列 10 份，“共 N 份”点一下就地展开 */
+    /** 先列最近 5 份，“共 N 份”点一下就地展开 */
     private void renderList(List<WebDav.Item> items, String base, String note) {
         listBase = base;
         allBackups.clear();
         allBackups.addAll(items);
         backupBox.removeAllViews();
         if (note != null) addHint(note);
-        final int n = Math.min(10, items.size());
+        final int n = Math.min(5, items.size());
         for (int i = 0; i < n; i++) {
             backupBox.addView(backupRow(items.get(i)));
             if (i < n - 1) backupBox.addView(thinDivider());
@@ -544,6 +544,7 @@ public class SettingsActivity extends Activity {
         n.setTextColor(Theme.TEXT);
         n.setTextSize(13);
         n.setSingleLine();
+        n.setIncludeFontPadding(false);
         r.addView(n, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -561,9 +562,14 @@ public class SettingsActivity extends Activity {
         // 弹性空隙，把两个图标推到右边
         r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
+        // 中文没有西文的下伸部，按字形中心校正：图标上移半个 descent，视觉才和文字居中
+        android.graphics.Paint.FontMetrics fm = n.getPaint().getFontMetrics();
+        final float lift = fm.descent * 0.5f;
+
         ImageView rs = new ImageView(this);
         rs.setImageBitmap(Icons.make(this, Icons.RESTORE, Theme.WARN, dp(20)));
         rs.setPadding(dp(8), 0, dp(4), 0);
+        rs.setTranslationY(-lift);
         rs.setOnClickListener(v -> restoreItem(it));
         r.addView(rs, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -571,6 +577,7 @@ public class SettingsActivity extends Activity {
         ImageView tr = new ImageView(this);
         tr.setImageBitmap(Icons.make(this, Icons.TRASH, Theme.DANGER, dp(20)));
         tr.setPadding(dp(4), 0, 0, 0);
+        tr.setTranslationY(-lift);
         tr.setOnClickListener(v -> deleteItem(it));
         r.addView(tr, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));

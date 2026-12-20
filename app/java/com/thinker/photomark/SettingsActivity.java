@@ -283,6 +283,15 @@ public class SettingsActivity extends Activity {
         backupBox.setPadding(0, dp(6), 0, 0);
         backupListScroll = new ScrollView(this);
         backupListScroll.setVerticalScrollBarEnabled(false);
+        // 整页本身是 ScrollView，内层要能自己滚：按下时若内层还有余量，先拦住外层
+        backupListScroll.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                boolean scrollable = v.canScrollVertically(-1) || v.canScrollVertically(1);
+                android.view.ViewParent par = v.getParent();
+                if (par != null) par.requestDisallowInterceptTouchEvent(scrollable);
+            }
+            return false;
+        });
         backupListScroll.addView(backupBox, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         c3.addView(backupListScroll, new LinearLayout.LayoutParams(
@@ -520,12 +529,25 @@ public class SettingsActivity extends Activity {
             if (i < n - 1) backupBox.addView(thinDivider());
         }
 
-        // 一行约 42dp，分隔线约 17dp，8 行刚好露出整行
-        int h = (listExpanded && items.size() > 8)
-                ? 8 * dp(42) + 7 * dp(17)
-                : ViewGroup.LayoutParams.WRAP_CONTENT;
+        // 展开后按前 8 行的真实高度收紧，露满第 8 行
         backupListScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, h));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (listExpanded && items.size() > 8) {
+            backupBox.post(() -> {
+                int h = 0, rows = 0;
+                for (int i = 0; i < backupBox.getChildCount() && rows < 8; i++) {
+                    View ch = backupBox.getChildAt(i);
+                    h += ch.getMeasuredHeight() + ((LinearLayout.LayoutParams)
+                            ch.getLayoutParams()).topMargin
+                            + ((LinearLayout.LayoutParams) ch.getLayoutParams()).bottomMargin;
+                    if (ch instanceof android.widget.LinearLayout) rows++;
+                }
+                if (h > 0) {
+                    backupListScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, h));
+                }
+            });
+        }
 
         if (!listExpanded && items.size() > 5) {
             TextView more = new TextView(this);

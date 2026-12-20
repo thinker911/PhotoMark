@@ -107,7 +107,8 @@ public class MainActivity extends Activity {
         grabShotIfAny();
         ui.postDelayed(() -> AutoBackup.checkOnOpen(this, (ok, msg) -> {
             reload();
-            if (!ok) PmToast.show(this, "自动备份失败：" + msg, android.widget.Toast.LENGTH_LONG);
+            PmToast.show(this, ok ? "自动备份成功" : ("自动备份失败：" + msg),
+                    android.widget.Toast.LENGTH_SHORT);
         }), 1200);
         recoverCaptureIfAny();
         syncShotCard();

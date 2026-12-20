@@ -1,3 +1,5 @@
 app/build/
 *.keystore
 build/
+app/*.apk
+app/*.idsig

@@ -249,13 +249,27 @@ public class WebDavActivity extends Activity {
                     ok("连接正常 · " + ms + " ms（目录 " + dirName() + " 可写）");
                     return;
                 }
+                if ("NEED_MKDIR".equals(err)) {
+                    status.setText("● 服务器不允许自动新建目录：请先在网盘里手动建一个「" + dirName()
+                            + "」文件夹，或把备份目录留空（= 根目录）\n" + WebDav.lastStep);
+                    status.setTextColor(0xFFFFC93C);
+                    return;
+                }
+                if ("MKCOL_DENIED".equals(err)) {
+                    fail("这台服务器不让 App 自动建目录：请在网盘网页端新建「" + dirName()
+                            + "」文件夹后再测试（或把备份目录留空，直接存根目录）\n" + WebDav.lastStep);
+                    return;
+                }
                 if ("ROOT_ONLY".equals(err)) {
-                    status.setText("● 上级目录可写，但「" + dirName() + "」写不进去：请把备份目录留空（= 根目录）");
+                    String step = WebDav.lastStep;
+                    status.setText("● 上级目录可写，但「" + dirName() + "」写不进去"
+                            + (step.isEmpty() ? "：请把备份目录留空（= 根目录）"
+                            : "\n" + step + "\n（可把备份目录留空，直接存到根目录）"));
                     status.setTextColor(0xFFFFC93C);
                     return;
                 }
                 if (err.contains("401") || err.contains("403")) {
-                    fail("认证失败：" + err + "。123 云盘要用网页端生成的 WebDAV 独立密码");
+                    fail("认证失败：" + err + "。请确认账号密码；多数网盘（123 云盘、InfiniCLOUD、坚果云等）要用网页端单独生成的 WebDAV 密码，不能用登录密码");
                 } else if (err.contains("404")) {
                     fail("路径不存在：" + err + "，检查地址与目录名");
                 } else if (err.contains("405")) {

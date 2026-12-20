@@ -2,6 +2,7 @@ package com.thinker.photomark;
 
 import android.util.Base64;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -9,12 +10,22 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 极简 WebDAV 客户端：PROPFIND 列表 + PUT 上传，只用 HttpURLConnection */
+/**
+ * 通用 WebDAV 客户端：Basic + Digest 认证、自动跟随重定向、路径自动编码，
+ * 支持 PROPFIND 列目录 / MKCOL 建目录 / PUT 上传 / GET 下载 / DELETE 删除。
+ * 只用 HttpURLConnection，不引第三方依赖。
+ */
 public class WebDav {
 
     public static class Item {
@@ -23,42 +34,230 @@ public class WebDav {
         public String date;
     }
 
-    private static String auth(String user, String pass) {
-        return "Basic " + Base64.encodeToString((user + ":" + pass).getBytes(), Base64.NO_WRAP);
+    public static String lastError = "";
+    /** 最近一次连接测试的分步状态，便于定位是哪一步被服务器拒绝 */
+    public static String lastStep = "";
+
+    private static final int CONNECT = 12000;
+    private static final int READ = 30000;
+
+    // ───────────────────────── URL 处理
+
+    /** 补协议、去空格、编码路径 */
+    static String normalize(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty()) return s;
+        if (!s.matches("(?i)^https?://.*")) s = "https://" + s;
+        return encodeUrl(s);
+    }
+
+    static String encodeUrl(String url) {
+        try {
+            URL u = new URL(url);
+            String path = u.getPath();
+            if (path == null || path.isEmpty()) path = "/";
+            String[] parts = path.split("/", -1);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length; i++) {
+                if (i > 0) sb.append('/');
+                if (i == 0) continue;
+                sb.append(encodeSeg(parts[i]));
+            }
+            String p = sb.toString();
+            if (p.isEmpty()) p = "/";
+            if (!p.startsWith("/")) p = "/" + p;
+            String q = u.getQuery();
+            return u.getProtocol() + "://" + u.getAuthority() + p + (q == null ? "" : "?" + q);
+        } catch (Exception e) {
+            return url;
+        }
+    }
+
+    /** 单个路径段编码；已经带 %XX 的不再二次编码 */
+    static String encodeSeg(String seg) {
+        if (seg == null || seg.isEmpty()) return "";
+        if (seg.matches(".*%[0-9A-Fa-f]{2}.*")) return seg;
+        try {
+            return URLEncoder.encode(seg, "UTF-8").replace("+", "%20");
+        } catch (Exception e) {
+            return seg;
+        }
     }
 
     private static String join(String base, String name) {
-        if (!base.endsWith("/")) base = base + "/";
-        return base + name;
+        String b = base == null ? "" : base;
+        if (!b.endsWith("/")) b = b + "/";
+        return b + encodeSeg(name);
     }
+
+    // ───────────────────────── 认证
+
+    private static String basic(String user, String pass) {
+        return "Basic " + Base64.encodeToString((user + ":" + pass).getBytes(), Base64.NO_WRAP);
+    }
+
+    private static String md5(String s) throws Exception {
+        MessageDigest d = MessageDigest.getInstance("MD5");
+        byte[] b = d.digest(s.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format(Locale.US, "%02x", x));
+        return sb.toString();
+    }
+
+    /** 解析 Digest challenge 并给出 Authorization；算不出返回 null */
+    private static String digest(String challenge, String method, String uri, String user, String pass) {
+        try {
+            Map<String, String> p = new LinkedHashMap<>();
+            Matcher m = Pattern.compile("(\\w+)=\"([^\"]*)\"|(\\w+)=(\\w+)").matcher(challenge);
+            while (m.find()) {
+                if (m.group(1) != null) p.put(m.group(1).toLowerCase(Locale.US), m.group(2));
+                else if (m.group(3) != null) p.put(m.group(3).toLowerCase(Locale.US), m.group(4));
+            }
+            String realm = p.get("realm"), nonce = p.get("nonce");
+            if (realm == null || nonce == null) return null;
+            String qop = p.get("qop"), opaque = p.get("opaque"), algo = p.get("algorithm");
+            if (algo != null && !algo.toUpperCase(Locale.US).startsWith("MD5")) return null;
+            String cnonce = "pmcnonce";
+            String ha1 = md5(user + ":" + realm + ":" + pass);
+            if (algo != null && algo.equalsIgnoreCase("MD5-sess")) ha1 = md5(ha1 + ":" + nonce + ":" + cnonce);
+            String ha2 = md5(method + ":" + uri);
+            StringBuilder sb = new StringBuilder();
+            sb.append("Digest username=\"").append(user).append("\", realm=\"").append(realm)
+                    .append("\", nonce=\"").append(nonce).append("\", uri=\"").append(uri).append("\", ");
+            String resp;
+            if (qop != null && qop.toLowerCase(Locale.US).contains("auth")) {
+                resp = md5(ha1 + ":" + nonce + ":00000001:" + cnonce + ":auth:" + ha2);
+                sb.append("qop=auth, nc=00000001, cnonce=\"").append(cnonce).append("\", ");
+            } else {
+                resp = md5(ha1 + ":" + nonce + ":" + ha2);
+            }
+            sb.append("response=\"").append(resp).append("\"");
+            if (opaque != null) sb.append(", opaque=\"").append(opaque).append("\"");
+            if (algo != null) sb.append(", algorithm=").append(algo);
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ───────────────────────── HTTP 基础
+
+    private static class Resp {
+        int code;
+        String body = "";
+        String location;
+    }
+
+    private static HttpURLConnection open(String method, String url, String auth,
+                                          byte[] body, String ctype,
+                                          Map<String, String> extra, int readTimeout) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(CONNECT);
+        c.setReadTimeout(readTimeout);
+        c.setInstanceFollowRedirects(false);
+        c.setUseCaches(false);
+        c.setRequestProperty("User-Agent", "PhotoMark/1.1 (Android)");
+        c.setRequestProperty("Accept", "*/*");
+        if (auth != null) c.setRequestProperty("Authorization", auth);
+        if (ctype != null) c.setRequestProperty("Content-Type", ctype);
+        if (extra != null) {
+            for (Map.Entry<String, String> e : extra.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+        }
+        if (body != null) {
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(body.length);
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(body);
+            }
+        }
+        return c;
+    }
+
+    private static String readText(HttpURLConnection c, int code) {
+        try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+            if (in == null) return "";
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            int r;
+            while ((r = in.read(b)) > 0 && bo.size() < 262144) bo.write(b, 0, r);
+            return bo.toString("UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static void drain(HttpURLConnection c) {
+        try (InputStream in = c.getResponseCode() >= 400 ? c.getErrorStream() : c.getInputStream()) {
+            if (in != null) { byte[] b = new byte[2048]; while (in.read(b) > 0) { } }
+        } catch (Exception ignored) { }
+    }
+
+    private static String snippet(String s) {
+        if (s == null) return "";
+        String t = s.replaceAll("\\s+", " ").trim();
+        return t.length() > 90 ? t.substring(0, 90) + "…" : t;
+    }
+
+    private static String describe(Resp r, String url) {
+        return "HTTP " + r.code + " @ " + url + (r.body.isEmpty() ? "" : " · " + snippet(r.body));
+    }
+
+    /** 发一次请求：401 时按 Digest 重试一次，3xx 自动跟最多 3 跳 */
+    private static Resp call(String method, String url, String user, String pass,
+                             byte[] body, String ctype, Map<String, String> extra, int readTimeout) throws Exception {
+        String cur = url;
+        String auth = basic(user, pass);
+        boolean digestTried = false;
+        for (int hop = 0; hop <= 3; hop++) {
+            HttpURLConnection c = open(method, cur, auth, body, ctype, extra, readTimeout);
+            int code = c.getResponseCode();
+            if (code == 401 && !digestTried) {
+                String wa = c.getHeaderField("WWW-Authenticate");
+                drain(c);
+                if (wa != null && wa.toLowerCase(Locale.US).contains("digest")) {
+                    String h = digest(wa, method, new URL(cur).getPath(), user, pass);
+                    if (h != null) { auth = h; digestTried = true; hop--; continue; }
+                }
+                Resp r = new Resp(); r.code = code; return r;
+            }
+            if (code == 301 || code == 302 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                drain(c);
+                if (loc != null) { cur = new URL(new URL(cur), loc).toString(); continue; }
+            }
+            Resp r = new Resp();
+            r.code = code;
+            r.location = c.getHeaderField("Location");
+            r.body = readText(c, code);
+            return r;
+        }
+        Resp r = new Resp();
+        r.code = -1;
+        r.body = "重定向次数过多";
+        return r;
+    }
+
+    // ───────────────────────── 目录
 
     /** 列目录；返回 null 表示失败 */
     public static List<Item> list(String url, String user, String pass) {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(url.endsWith("/") ? url : url + "/").openConnection();
-            c.setRequestMethod("PROPFIND");
-            c.setRequestProperty("Authorization", auth(user, pass));
-            c.setRequestProperty("Depth", "1");
-            c.setRequestProperty("Content-Type", "application/xml; charset=utf-8");
-            c.setDoOutput(true);
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
-            String body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
-                    + "<d:displayname/><d:getcontentlength/><d:getlastmodified/>"
-                    + "</d:prop></d:propfind>";
-            try (OutputStream os = c.getOutputStream()) {
-                os.write(body.getBytes("UTF-8"));
+            String base = normalize(url);
+            if (!base.endsWith("/")) base += "/";
+            byte[] body = ("<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
+                    + "<d:displayname/><d:getcontentlength/><d:getlastmodified/><d:resourcetype/>"
+                    + "</d:prop></d:propfind>").getBytes("UTF-8");
+            Map<String, String> h = new LinkedHashMap<>();
+            h.put("Depth", "1");
+            Resp r = call("PROPFIND", base, user, pass, body, "application/xml; charset=utf-8", h, READ);
+            if (r.code != 207 && r.code != 200) {
+                lastError = describe(r, base);
+                return null;
             }
-            int code = c.getResponseCode();
-            if (code != 207 && code != 200) return null;
-            StringBuilder sb = new StringBuilder();
-            try (InputStream in = c.getInputStream()) {
-                byte[] b = new byte[8192];
-                int r;
-                while ((r = in.read(b)) > 0) sb.append(new String(b, 0, r, "UTF-8"));
-            }
-            return parse(sb.toString());
+            return parse(r.body);
         } catch (Exception e) {
+            lastError = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
             return null;
         }
     }
@@ -75,9 +274,9 @@ public class WebDav {
             href = href.trim();
             if (href.endsWith("/")) continue;                       // 目录
             String name = href.substring(href.lastIndexOf('/') + 1);
-            if (!name.toLowerCase().endsWith(".pmbak")) continue;
+            if (!name.toLowerCase(Locale.US).endsWith(".pmbak")) continue;
             Item it = new Item();
-            it.name = java.net.URLDecoder.decode(name);
+            try { it.name = URLDecoder.decode(name, "UTF-8"); } catch (Exception e) { it.name = name; }
             String len = first(blk, "getcontentlength");
             try { it.size = len == null ? 0 : Long.parseLong(len.trim()); } catch (Exception ignored) { }
             it.date = first(blk, "getlastmodified");
@@ -93,192 +292,267 @@ public class WebDav {
         return m.find() ? m.group(1) : null;
     }
 
-    /** 上传文件；返回 null 表示成功，"OK_PARENT" 表示写到了上级目录，其它为错误描述 */
-    public static String put(String url, String user, String pass, File file, String remoteName) {
-        return putTo(url, user, pass, file, remoteName, true);
-    }
-
-    private static String putTo(String url, String user, String pass, File file, String remoteName, boolean allowParent) {
-        try {
-            if (probe(url, user, pass) == 404) mkdir(url, user, pass);   // 有目录就直接传
-            HttpURLConnection c = (HttpURLConnection) new URL(join(url, remoteName)).openConnection();
-            c.setRequestMethod("PUT");
-            c.setRequestProperty("Authorization", auth(user, pass));
-            c.setRequestProperty("Content-Type", "application/octet-stream");
-            c.setDoOutput(true);
-            c.setFixedLengthStreamingMode(file.length());
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(60000);
-            c.setInstanceFollowRedirects(false);
-            try (OutputStream os = c.getOutputStream();
-                 FileInputStream in = new FileInputStream(file)) {
-                byte[] buf = new byte[64 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
-            }
-            int code = c.getResponseCode();
-            if (code >= 200 && code < 300) return null;
-            if (code == 405 && allowParent) {            // 目录不可写：退到上级再传一次
-                String parent = parentOf(url);
-                if (parent != null) {
-                    String r2 = putTo(parent, user, pass, file, remoteName, false);
-                    if (r2 == null) return "OK_PARENT";
-                }
-            }
-            return "服务器返回 " + code;
-        } catch (Exception e) {
-            return "上传失败：" + e.getMessage();
-        }
-    }
-
-    /** 下载备份到本地文件；返回 null 表示成功 */
-    public static String get(String url, String user, String pass, String remoteName, File out) {
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(join(url, remoteName)).openConnection();
-            c.setRequestMethod("GET");
-            c.setRequestProperty("Authorization", auth(user, pass));
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(60000);
-            int code = c.getResponseCode();
-            if (code < 200 || code >= 300) return "服务器返回 " + code;
-            try (InputStream in = c.getInputStream();
-                 FileOutputStream os = new FileOutputStream(out)) {
-                byte[] buf = new byte[64 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
-            }
-            return null;
-        } catch (Exception e) {
-            return "下载失败：" + e.getMessage();
-        }
-    }
-
-    /** 只看状态码探测（PROPFIND Depth:0）；-1 表示网络异常 */
+    /** 只看状态码（PROPFIND Depth:0）；-1 表示网络异常 */
     public static int probe(String url, String user, String pass) {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(url.endsWith("/") ? url : url + "/").openConnection();
-            c.setRequestMethod("PROPFIND");
-            c.setRequestProperty("Authorization", auth(user, pass));
-            c.setRequestProperty("Depth", "0");
-            c.setRequestProperty("Content-Type", "application/xml; charset=utf-8");
-            c.setDoOutput(true);
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
-            String body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
-                    + "<d:resourcetype/></d:prop></d:propfind>";
-            try (OutputStream os = c.getOutputStream()) { os.write(body.getBytes("UTF-8")); }
-            int code = c.getResponseCode();
-            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
-                if (in != null) { byte[] b = new byte[2048]; while (in.read(b) > 0) { } }
-            }
-            return code;
+            String base = normalize(url);
+            if (!base.endsWith("/")) base += "/";
+            byte[] body = ("<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
+                    + "<d:resourcetype/></d:prop></d:propfind>").getBytes("UTF-8");
+            Map<String, String> h = new LinkedHashMap<>();
+            h.put("Depth", "0");
+            Resp r = call("PROPFIND", base, user, pass, body, "application/xml; charset=utf-8", h, READ);
+            if (r.code == -1) lastError = snippet(r.body);
+            return r.code;
         } catch (Exception e) {
             lastError = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
             return -1;
         }
     }
 
-    public static String lastError = "";
+    /** 建目录；已存在（405/301 等）视为成功 */
+    public static boolean mkdir(String url, String user, String pass) {
+        try {
+            String u = normalize(url);
+            while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+            String[] cand = {u + "/", u};      // 规范是带斜杠，兼容只认不带斜杠的服务器
+            for (String target : cand) {
+                Resp r = call("MKCOL", target, user, pass, new byte[0], null, null, READ);
+                if (r.code == 200 || r.code == 201 || r.code == 204
+                        || r.code == 301 || r.code == 302 || r.code == 405) return true;
+                if (r.code != 404 && r.code != 409) lastError = describe(r, target);
+            }
+            return false;
+        } catch (Exception e) {
+            lastError = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
+            return false;
+        }
+    }
+
+    /** 逐级创建目录（父级缺失时也能建出来） */
+    public static boolean mkdirs(String url, String user, String pass) {
+        try {
+            URL u = new URL(url);
+            String path = u.getPath() == null ? "/" : u.getPath();
+            String acc = "";
+            boolean allOk = true;
+            for (String seg : path.split("/")) {
+                if (seg.isEmpty()) continue;
+                acc += "/" + seg;
+                String target = u.getProtocol() + "://" + u.getAuthority() + acc;
+                int c = probe(target, user, pass);
+                if (c == 404 || c == 409) {
+                    if (!mkdir(target, user, pass)) allOk = false;
+                }
+            }
+            return allOk;
+        } catch (Exception e) {
+            lastStep = "mkdirs " + e.getClass().getSimpleName();
+            return false;
+        }
+    }
+
+    // ───────────────────────── 上传 / 下载
+
+    /** 上传文件；返回 null 成功，"OK_PARENT" 写到了上级，其它为错误 */
+    public static String put(String url, String user, String pass, File file, String remoteName) {
+        return putTo(normalize(url), user, pass, file, remoteName, true);
+    }
+
+    private static String putTo(String url, String user, String pass, File file, String remoteName, boolean allowParent) {
+        try {
+            String base = url;
+            while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+            int code = probe(base, user, pass);
+            if (code == 404) mkdir(base, user, pass);
+            String target = join(base, remoteName);
+            Resp r = sendFile(target, user, pass, file);
+            if (r.code >= 200 && r.code < 300) return null;
+            if (r.code == 409 || r.code == 403) {
+                mkdirs(base, user, pass);
+                Resp r3 = sendFile(target, user, pass, file);
+                if (r3.code >= 200 && r3.code < 300) return null;
+                r = r3;
+            }
+            if (r.code == 405 && allowParent) {
+                String parent = parentOf(base);
+                if (parent != null) {
+                    String r2 = putTo(parent, user, pass, file, remoteName, false);
+                    if (r2 == null) return "OK_PARENT";
+                }
+            }
+            return describe(r, target);
+        } catch (Exception e) {
+            return "上传失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
+
+    /** PUT 文件（流式，不占内存），内部处理 Digest 与重定向 */
+    private static Resp sendFile(String target, String user, String pass, File file) throws Exception {
+        String cur = target;
+        String auth = basic(user, pass);
+        boolean digestTried = false;
+        for (int hop = 0; hop <= 3; hop++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+            c.setRequestMethod("PUT");
+            c.setConnectTimeout(CONNECT);
+            c.setReadTimeout(180000);
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(file.length());
+            c.setRequestProperty("User-Agent", "PhotoMark/1.1 (Android)");
+            c.setRequestProperty("Content-Type", "application/octet-stream");
+            if (auth != null) c.setRequestProperty("Authorization", auth);
+            try (OutputStream os = c.getOutputStream(); FileInputStream in = new FileInputStream(file)) {
+                byte[] buf = new byte[64 * 1024];
+                int r;
+                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+            }
+            int code = c.getResponseCode();
+            if (code == 401 && !digestTried) {
+                String wa = c.getHeaderField("WWW-Authenticate");
+                drain(c);
+                if (wa != null && wa.toLowerCase(Locale.US).contains("digest")) {
+                    String h = digest(wa, "PUT", new URL(cur).getPath(), user, pass);
+                    if (h != null) { auth = h; digestTried = true; hop--; continue; }
+                }
+                Resp r = new Resp(); r.code = code; return r;
+            }
+            if (code == 301 || code == 302 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                drain(c);
+                if (loc != null) { cur = new URL(new URL(cur), loc).toString(); continue; }
+            }
+            Resp r = new Resp();
+            r.code = code;
+            r.body = readText(c, code);
+            return r;
+        }
+        Resp r = new Resp();
+        r.code = -1;
+        r.body = "重定向次数过多";
+        return r;
+    }
+
+    /** 下载到本地文件；返回 null 成功 */
+    public static String get(String url, String user, String pass, String remoteName, File out) {
+        try {
+            String target = join(normalize(url), remoteName);
+            String cur = target;
+            String auth = basic(user, pass);
+            boolean digestTried = false;
+            for (int hop = 0; hop <= 3; hop++) {
+                HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+                c.setRequestMethod("GET");
+                c.setConnectTimeout(CONNECT);
+                c.setReadTimeout(180000);
+                c.setInstanceFollowRedirects(false);
+                c.setUseCaches(false);
+                c.setRequestProperty("User-Agent", "PhotoMark/1.1 (Android)");
+                if (auth != null) c.setRequestProperty("Authorization", auth);
+                int code = c.getResponseCode();
+                if (code == 401 && !digestTried) {
+                    String wa = c.getHeaderField("WWW-Authenticate");
+                    drain(c);
+                    if (wa != null && wa.toLowerCase(Locale.US).contains("digest")) {
+                        String h = digest(wa, "GET", new URL(cur).getPath(), user, pass);
+                        if (h != null) { auth = h; digestTried = true; hop--; continue; }
+                    }
+                    return "服务器返回 401";
+                }
+                if (code == 301 || code == 302 || code == 307 || code == 308) {
+                    String loc = c.getHeaderField("Location");
+                    drain(c);
+                    if (loc != null) { cur = new URL(new URL(cur), loc).toString(); continue; }
+                }
+                if (code < 200 || code >= 300) return "服务器返回 " + code;
+                try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int r;
+                    while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+                }
+                return null;
+            }
+            return "重定向次数过多";
+        } catch (Exception e) {
+            return "下载失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
 
     private static String parentOf(String url) {
         try {
-            java.net.URL u = new java.net.URL(url);
+            URL u = new URL(url);
             String path = u.getPath();
             while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
             int i = path.lastIndexOf('/');
             if (i <= 0) return null;
-            String parent = path.substring(0, i);
-            return u.getProtocol() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "") + parent;
-        } catch (Exception e) { return null; }
+            return u.getProtocol() + "://" + u.getAuthority() + path.substring(0, i);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
-    /** 单次写探测；返回 null 成功，否则带 URL 与服务器正文的错误描述 */
+    // ───────────────────────── 写探测
+
+    /** 单次写探测；返回 null 成功，否则错误描述 */
     private static String tryPut(String url, String user, String pass) {
         String name = "pm-probe-" + System.currentTimeMillis() + ".txt";
-        byte[] body = "PhotoMark".getBytes();
+        File tmp = null;
         try {
+            tmp = File.createTempFile("pmprobe", ".txt");
+            try (FileOutputStream fo = new FileOutputStream(tmp)) { fo.write("PhotoMark".getBytes()); }
             String target = join(url, name);
-            HttpURLConnection c = (HttpURLConnection) new URL(target).openConnection();
-            c.setRequestMethod("PUT");
-            c.setRequestProperty("Authorization", auth(user, pass));
-            c.setRequestProperty("Content-Type", "application/octet-stream");
-            c.setDoOutput(true);
-            c.setFixedLengthStreamingMode(body.length);
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
-            c.setInstanceFollowRedirects(false);
-            try (OutputStream os = c.getOutputStream()) { os.write(body); }
-            int code = c.getResponseCode();
-            String text = "";
-            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
-                if (in != null) {
-                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-                    byte[] b = new byte[1024];
-                    int r;
-                    while ((r = in.read(b)) > 0 && bo.size() < 4096) bo.write(b, 0, r);
-                    text = bo.toString("UTF-8").replaceAll("\\s+", " ").trim();
-                }
-            }
-            if (code >= 200 && code < 300) {
-                try {
-                    HttpURLConnection del = (HttpURLConnection) new URL(target).openConnection();
-                    del.setRequestMethod("DELETE");
-                    del.setRequestProperty("Authorization", auth(user, pass));
-                    del.setConnectTimeout(8000);
-                    del.setReadTimeout(8000);
-                    del.getResponseCode();
-                } catch (Exception ignored) { }
+            Resp r = sendFile(target, user, pass, tmp);
+            if (r.code >= 200 && r.code < 300) {
+                call("DELETE", target, user, pass, null, null, null, READ);
                 return null;
             }
-            if (code == 409) { mkdir(url, user, pass); return "DIR_MISSING"; }
-            if (code == 301 || code == 302 || code == 307 || code == 308) {
-                return "HTTP " + code + "（服务器要求重定向，地址应填最终 DAV 地址）";
+            if (r.code == 409) return "DIR_MISSING";
+            if (r.code == 301 || r.code == 302 || r.code == 307 || r.code == 308) {
+                return "HTTP " + r.code + "（服务器要求重定向，地址应填最终 DAV 地址）";
             }
-            if (text.length() > 90) text = text.substring(0, 90) + "…";
-            return "HTTP " + code + " @ " + target + (text.isEmpty() ? "" : " · " + text);
+            return describe(r, target);
         } catch (Exception e) {
             return e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详情" : e.getMessage());
+        } finally {
+            if (tmp != null) tmp.delete();
         }
     }
 
-    /** 写探测：先试目标目录，不行再试它的上级；返回 null=目录可写，"ROOT_ONLY"=只有上级可写 */
+    /** 写探测：先试目标目录，不行再试上级；null=可写，ROOT_ONLY=只有上级可写 */
     public static String probeWrite(String url, String user, String pass) {
-        if (probe(url, user, pass) == 404) mkdir(url, user, pass);
-        String r = tryPut(url, user, pass);
-        if ("DIR_MISSING".equals(r)) {
-            mkdir(url, user, pass);
-            r = tryPut(url, user, pass);
+        String base = normalize(url);
+        StringBuilder steps = new StringBuilder();
+        int pc = probe(base, user, pass);
+        steps.append("PROPFIND ").append(pc < 0 ? "失败" : pc);
+        boolean mkOk = true;
+        if (pc == 404 || pc == 409) {
+            mkOk = mkdir(base, user, pass);
+            steps.append(" / MKCOL ").append(mkOk ? "成功" : ("失败 " + snippet(lastError)));
         }
+        String r = tryPut(base, user, pass);
+        if ("DIR_MISSING".equals(r)) {
+            boolean ok2 = mkdir(base, user, pass);
+            mkOk = mkOk && ok2;
+            steps.append(" / MKCOL(补) ").append(ok2 ? "成功" : ("失败 " + snippet(lastError)));
+            r = tryPut(base, user, pass);
+        }
+        steps.append(" / PUT ").append(r == null ? "成功" : snippet(r));
+        lastStep = steps.toString();
         if (r == null) return null;
         lastError = r;
-        String parent = parentOf(url);
+        // 目录本来就没有、服务器又不让建：直接告诉用户去网页端建，别绕到“留空根目录”
+        if (!mkOk && (r.contains("403") || r.contains("409") || r.contains("405") || r.contains("501"))) {
+            return "MKCOL_DENIED";
+        }
+        String parent = parentOf(base);
         if (parent != null) {
             String r2 = tryPut(parent, user, pass);
             if (r2 == null) return "ROOT_ONLY";
             lastError = r + " ｜ 上级同样失败：" + r2;
         }
         return lastError;
-    }
-
-    /** 建目录；已存在（405/301 等）视为成功 */
-    public static boolean mkdir(String url, String user, String pass) {
-        try {
-            String u = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
-            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-            c.setRequestMethod("MKCOL");
-            c.setRequestProperty("Authorization", auth(user, pass));
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
-            c.setDoOutput(true);
-            c.getOutputStream().close();
-            int code = c.getResponseCode();
-            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
-                if (in != null) { byte[] b = new byte[1024]; while (in.read(b) > 0) { } }
-            }
-            return code == 201 || code == 405 || code == 301 || code == 302 || code == 200 || code == 204;
-        } catch (Exception e) {
-            return false;
-        }
     }
 
     /** 测速；返回毫秒或 -1 */

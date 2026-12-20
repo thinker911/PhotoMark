@@ -359,7 +359,7 @@ public class SettingsActivity extends Activity {
     private void applyDavStatus() {
         boolean ok = !Remote.dirUrl(this).isEmpty();
         davStatus.setText(ok ? Remote.typeName(this) : "未配置");
-        davStatus.setTextColor(ok ? 0xFF7CF59B : Theme.TEXT2);
+        davStatus.setTextColor(ok ? Theme.ACCENT : Theme.TEXT2);
     }
 
     private void chooseDays(final TextView show) {

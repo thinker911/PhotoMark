@@ -33,7 +33,7 @@ public class SmbStore {
     static String base(SharedPreferences sp) {
         String host = sp.getString("smb_host", "").trim();
         String share = sp.getString("smb_share", "").trim();
-        String dir = sp.getString("smb_dir", "").trim();
+        String dir = sp.getString("smb_dir", "PhotoMark").trim();
         if (host.isEmpty()) return "";
         StringBuilder sb = new StringBuilder("smb://").append(host.replace("\\", "/").replaceAll("/+$", ""));
         if (!share.isEmpty()) sb.append("/").append(seg(share));

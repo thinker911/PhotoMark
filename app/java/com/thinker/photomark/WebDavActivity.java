@@ -271,7 +271,7 @@ public class WebDavActivity extends Activity {
             String share = sp.getString("smb_share", "");
             String user = sp.getString("smb_user", "");
             String pass = sp.getString("smb_pass", "");
-            String dir = sp.getString("smb_dir", "");
+            String dir = sp.getString("smb_dir", "PhotoMark");
             smbHost.setText(host.isEmpty() ? "未设置" : host);
             smbShare.setText(share.isEmpty() ? "未设置" : share);
             smbUser.setText(user.isEmpty() ? "来宾" : user);

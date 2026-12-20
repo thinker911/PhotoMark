@@ -1,3 +1,11 @@
+## v1.1.45
+
+- 修 WebDAV 列目录/建目录失败：系统自带的 HttpURLConnection 只允许那几种标准方法，发 PROPFIND / MKCOL 会直接抛 ProtocolException；改用 OkHttp 发请求，PROPFIND、MKCOL、PUT、GET、DELETE 都能正常发出
+- 这就是此前“最近备份”一直读不出来、建目录被判失败的根因
+- SMB 的备份目录默认值改为 PhotoMark（原来留空=分享根目录）
+- 设置页「备份服务器」右侧的取值改用主题色，箭头统一为 40% 白，与服务器配置页「服务器类型」那行一致
+- 依赖新增 OkHttp 3.14.9 与 Okio，APK 约 2.1 MB
+
 ## v1.1.44
 
 - 所有输入弹窗的输入框右侧加清除按钮：有内容才显示，点一下清空并保持焦点

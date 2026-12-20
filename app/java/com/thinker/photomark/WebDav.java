@@ -148,50 +148,7 @@ public class WebDav {
         String location;
     }
 
-    private static HttpURLConnection open(String method, String url, String auth,
-                                          byte[] body, String ctype,
-                                          Map<String, String> extra, int readTimeout) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setRequestMethod(method);
-        c.setConnectTimeout(CONNECT);
-        c.setReadTimeout(readTimeout);
-        c.setInstanceFollowRedirects(false);
-        c.setUseCaches(false);
-        c.setRequestProperty("User-Agent", "PhotoMark/1.1 (Android)");
-        c.setRequestProperty("Accept", "*/*");
-        if (auth != null) c.setRequestProperty("Authorization", auth);
-        if (ctype != null) c.setRequestProperty("Content-Type", ctype);
-        if (extra != null) {
-            for (Map.Entry<String, String> e : extra.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
-        }
-        if (body != null) {
-            c.setDoOutput(true);
-            c.setFixedLengthStreamingMode(body.length);
-            try (OutputStream os = c.getOutputStream()) {
-                os.write(body);
-            }
-        }
-        return c;
-    }
-
-    private static String readText(HttpURLConnection c, int code) {
-        try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
-            if (in == null) return "";
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            byte[] b = new byte[4096];
-            int r;
-            while ((r = in.read(b)) > 0 && bo.size() < 262144) bo.write(b, 0, r);
-            return bo.toString("UTF-8");
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private static void drain(HttpURLConnection c) {
-        try (InputStream in = c.getResponseCode() >= 400 ? c.getErrorStream() : c.getInputStream()) {
-            if (in != null) { byte[] b = new byte[2048]; while (in.read(b) > 0) { } }
-        } catch (Exception ignored) { }
-    }
+    private static final String UA = "PhotoMark/1.1 (Android)";
 
     private static String snippet(String s) {
         if (s == null) return "";
@@ -203,6 +160,48 @@ public class WebDav {
         return "HTTP " + r.code + " @ " + url + (r.body.isEmpty() ? "" : " · " + snippet(r.body));
     }
 
+    private static okhttp3.OkHttpClient http() {
+        return new okhttp3.OkHttpClient.Builder()
+                .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build();
+    }
+
+    private static okhttp3.Request req(String method, String url, String auth, byte[] body,
+                                       String ctype, Map<String, String> extra) {
+        okhttp3.Request.Builder b = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Accept", "*/*")
+                .header("Cache-Control", "no-cache");
+        if (auth != null && !auth.isEmpty()) b.header("Authorization", auth);
+        if (ctype != null) b.header("Content-Type", ctype);
+        if (extra != null) {
+            for (Map.Entry<String, String> e : extra.entrySet()) b.header(e.getKey(), e.getValue());
+        }
+        if (body != null) {
+            okhttp3.MediaType mt = okhttp3.MediaType.parse(ctype == null ? "application/octet-stream" : ctype);
+            b.method(method, okhttp3.RequestBody.create(mt, body));
+        } else {
+            b.method(method, null);
+        }
+        return b.build();
+    }
+
+    private static String text(okhttp3.Response r) {
+        try {
+            okhttp3.ResponseBody rb = r.body();
+            if (rb == null) return "";
+            String s = rb.string();
+            return s.length() > 262144 ? s.substring(0, 262144) : s;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /** 发一次请求：401 时按 Digest 重试一次，3xx 自动跟最多 3 跳 */
     private static Resp call(String method, String url, String user, String pass,
                              byte[] body, String ctype, Map<String, String> extra, int readTimeout) throws Exception {
@@ -210,27 +209,33 @@ public class WebDav {
         String auth = basic(user, pass);
         boolean digestTried = false;
         for (int hop = 0; hop <= 3; hop++) {
-            HttpURLConnection c = open(method, cur, auth, body, ctype, extra, readTimeout);
-            int code = c.getResponseCode();
+            okhttp3.Response r = http().newCall(req(method, cur, auth, body, ctype, extra)).execute();
+            int code = r.code();
             if (code == 401 && !digestTried) {
-                String wa = c.getHeaderField("WWW-Authenticate");
-                drain(c);
+                String wa = r.header("WWW-Authenticate");
+                r.close();
                 if (wa != null && wa.toLowerCase(Locale.US).contains("digest")) {
                     String h = digest(wa, method, new URL(cur).getPath(), user, pass);
                     if (h != null) { auth = h; digestTried = true; hop--; continue; }
                 }
-                Resp r = new Resp(); r.code = code; return r;
+                Resp rr = new Resp();
+                rr.code = code;
+                return rr;
             }
             if (code == 301 || code == 302 || code == 307 || code == 308) {
-                String loc = c.getHeaderField("Location");
-                drain(c);
-                if (loc != null) { cur = new URL(new URL(cur), loc).toString(); continue; }
+                String loc = r.header("Location");
+                r.close();
+                if (loc != null) {
+                    cur = new URL(new URL(cur), loc).toString();
+                    continue;
+                }
             }
-            Resp r = new Resp();
-            r.code = code;
-            r.location = c.getHeaderField("Location");
-            r.body = readText(c, code);
-            return r;
+            Resp resp = new Resp();
+            resp.code = code;
+            resp.location = r.header("Location");
+            resp.body = text(r);
+            r.close();
+            return resp;
         }
         Resp r = new Resp();
         r.code = -1;
@@ -393,41 +398,39 @@ public class WebDav {
         String auth = basic(user, pass);
         boolean digestTried = false;
         for (int hop = 0; hop <= 3; hop++) {
-            HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
-            c.setRequestMethod("PUT");
-            c.setConnectTimeout(CONNECT);
-            c.setReadTimeout(180000);
-            c.setInstanceFollowRedirects(false);
-            c.setUseCaches(false);
-            c.setDoOutput(true);
-            c.setFixedLengthStreamingMode(file.length());
-            c.setRequestProperty("User-Agent", "PhotoMark/1.1 (Android)");
-            c.setRequestProperty("Content-Type", "application/octet-stream");
-            if (auth != null) c.setRequestProperty("Authorization", auth);
-            try (OutputStream os = c.getOutputStream(); FileInputStream in = new FileInputStream(file)) {
-                byte[] buf = new byte[64 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
-            }
-            int code = c.getResponseCode();
+            okhttp3.Request req = new okhttp3.Request.Builder()
+                    .url(cur)
+                    .header("User-Agent", UA)
+                    .header("Authorization", auth)
+                    .method("PUT", okhttp3.RequestBody.create(
+                            okhttp3.MediaType.parse("application/octet-stream"), file))
+                    .build();
+            okhttp3.Response r = http().newCall(req).execute();
+            int code = r.code();
             if (code == 401 && !digestTried) {
-                String wa = c.getHeaderField("WWW-Authenticate");
-                drain(c);
+                String wa = r.header("WWW-Authenticate");
+                r.close();
                 if (wa != null && wa.toLowerCase(Locale.US).contains("digest")) {
                     String h = digest(wa, "PUT", new URL(cur).getPath(), user, pass);
                     if (h != null) { auth = h; digestTried = true; hop--; continue; }
                 }
-                Resp r = new Resp(); r.code = code; return r;
+                Resp rr = new Resp();
+                rr.code = code;
+                return rr;
             }
             if (code == 301 || code == 302 || code == 307 || code == 308) {
-                String loc = c.getHeaderField("Location");
-                drain(c);
-                if (loc != null) { cur = new URL(new URL(cur), loc).toString(); continue; }
+                String loc = r.header("Location");
+                r.close();
+                if (loc != null) {
+                    cur = new URL(new URL(cur), loc).toString();
+                    continue;
+                }
             }
-            Resp r = new Resp();
-            r.code = code;
-            r.body = readText(c, code);
-            return r;
+            Resp resp = new Resp();
+            resp.code = code;
+            resp.body = text(r);
+            r.close();
+            return resp;
         }
         Resp r = new Resp();
         r.code = -1;
@@ -438,23 +441,20 @@ public class WebDav {
     /** 下载到本地文件；返回 null 成功 */
     public static String get(String url, String user, String pass, String remoteName, File out) {
         try {
-            String target = join(normalize(url), remoteName);
-            String cur = target;
+            String cur = join(normalize(url), remoteName);
             String auth = basic(user, pass);
             boolean digestTried = false;
             for (int hop = 0; hop <= 3; hop++) {
-                HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
-                c.setRequestMethod("GET");
-                c.setConnectTimeout(CONNECT);
-                c.setReadTimeout(180000);
-                c.setInstanceFollowRedirects(false);
-                c.setUseCaches(false);
-                c.setRequestProperty("User-Agent", "PhotoMark/1.1 (Android)");
-                if (auth != null) c.setRequestProperty("Authorization", auth);
-                int code = c.getResponseCode();
+                okhttp3.Request req = new okhttp3.Request.Builder()
+                        .url(cur)
+                        .header("User-Agent", UA)
+                        .header("Authorization", auth)
+                        .build();
+                okhttp3.Response r = http().newCall(req).execute();
+                int code = r.code();
                 if (code == 401 && !digestTried) {
-                    String wa = c.getHeaderField("WWW-Authenticate");
-                    drain(c);
+                    String wa = r.header("WWW-Authenticate");
+                    r.close();
                     if (wa != null && wa.toLowerCase(Locale.US).contains("digest")) {
                         String h = digest(wa, "GET", new URL(cur).getPath(), user, pass);
                         if (h != null) { auth = h; digestTried = true; hop--; continue; }
@@ -462,16 +462,23 @@ public class WebDav {
                     return "服务器返回 401";
                 }
                 if (code == 301 || code == 302 || code == 307 || code == 308) {
-                    String loc = c.getHeaderField("Location");
-                    drain(c);
-                    if (loc != null) { cur = new URL(new URL(cur), loc).toString(); continue; }
+                    String loc = r.header("Location");
+                    r.close();
+                    if (loc != null) {
+                        cur = new URL(new URL(cur), loc).toString();
+                        continue;
+                    }
                 }
-                if (code < 200 || code >= 300) return "服务器返回 " + code;
-                try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                if (code < 200 || code >= 300) {
+                    r.close();
+                    return "服务器返回 " + code;
+                }
+                try (InputStream in = r.body().byteStream(); OutputStream os = new FileOutputStream(out)) {
                     byte[] buf = new byte[64 * 1024];
-                    int r;
-                    while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+                    int n;
+                    while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
                 }
+                r.close();
                 return null;
             }
             return "重定向次数过多";

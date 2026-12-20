@@ -82,7 +82,7 @@ public class PmUi {
             TextView a = new TextView(c);
             a.setText("›");
             a.setTextSize(17);
-            a.setTextColor(Theme.HINT);
+            a.setTextColor(0x66FFFFFF);
             a.setPadding(dp(c, 7), 0, 0, 0);
             r.addView(a);
         }

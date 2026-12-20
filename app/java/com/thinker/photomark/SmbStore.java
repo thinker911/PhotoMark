@@ -21,6 +21,7 @@ import jcifs.CIFSContext;
 import jcifs.config.PropertyConfiguration;
 import jcifs.context.BaseContext;
 import jcifs.smb.NtlmPasswordAuthenticator;
+import jcifs.smb.SmbException;
 import jcifs.smb.SmbFile;
 import jcifs.smb.SmbFileInputStream;
 import jcifs.smb.SmbFileOutputStream;
@@ -29,28 +30,55 @@ import jcifs.smb.SmbFileOutputStream;
 public class SmbStore {
 
     public static String lastError = "";
+    /** 默认备份目录，UI 上灰字显示，用户不改就用它 */
+    public static final String DEFAULT_DIR = "PhotoMark";
 
-    static String base(SharedPreferences sp) {
-        String host = sp.getString("smb_host", "").trim();
-        String share = sp.getString("smb_share", "").trim();
-        String dir = sp.getString("smb_dir", "PhotoMark").trim();
-        if (host.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder("smb://").append(host.replace("\\", "/").replaceAll("/+$", ""));
-        if (!share.isEmpty()) sb.append("/").append(seg(share));
-        if (!dir.isEmpty()) sb.append("/").append(seg(dir));
+    public static String host(SharedPreferences sp) {
+        return sp.getString("smb_host", "").trim().replace("\\", "/").replaceAll("/+$", "");
+    }
+
+    public static String share(SharedPreferences sp) {
+        return sp.getString("smb_share", "").trim();
+    }
+
+    /** 目录留空 = 用默认的 PhotoMark */
+    public static String dir(SharedPreferences sp) {
+        String d = sp.getString("smb_dir", "").trim();
+        return d.isEmpty() ? DEFAULT_DIR : d;
+    }
+
+    public static String base(SharedPreferences sp) {
+        String h = host(sp);
+        if (h.isEmpty()) return "";
+        String s = share(sp);
+        StringBuilder sb = new StringBuilder("smb://").append(h);
+        if (!s.isEmpty()) sb.append('/').append(s);
+        sb.append('/').append(dir(sp));
         return sb.toString();
     }
 
-    private static String seg(String raw) {
-        StringBuilder sb = new StringBuilder();
-        String[] parts = raw.replace("\\", "/").split("/");
-        for (String p : parts) {
+    /** 按需给路径逐段做百分号编码，中文共享名有些服务器只认其中一种写法 */
+    static String encoded(String url) {
+        String u = url == null ? "" : url.trim();
+        if (!u.toLowerCase(Locale.US).startsWith("smb://")) return u;
+        String rest = u.substring(6);
+        int i = rest.indexOf('/');
+        if (i < 0) return u;
+        String hostPart = rest.substring(0, i);
+        StringBuilder sb = new StringBuilder("smb://").append(hostPart);
+        for (String p : rest.substring(i).split("/")) {
             if (p.isEmpty()) continue;
-            if (sb.length() > 0) sb.append('/');
-            try { sb.append(URLEncoder.encode(p, "UTF-8").replace("+", "%20")); }
-            catch (Exception e) { sb.append(p); }
+            try { sb.append('/').append(URLEncoder.encode(p, "UTF-8").replace("+", "%20")); }
+            catch (Exception e) { sb.append('/').append(p); }
         }
         return sb.toString();
+    }
+
+    /** 原样与编码两种写法，去重后按顺序试 */
+    private static String[] variants(String url) {
+        String a = clean(url);
+        String b = encoded(a);
+        return a.equals(b) ? new String[]{a} : new String[]{a, b};
     }
 
     private static String clean(String url) {
@@ -83,8 +111,8 @@ public class SmbStore {
                 && !m.contains(e.getCause().getMessage())) {
             m = m + "：" + e.getCause().getMessage();
         }
-        if (e instanceof jcifs.smb.SmbException) {
-            int st = ((jcifs.smb.SmbException) e).getNtStatus();
+        if (e instanceof SmbException) {
+            int st = ((SmbException) e).getNtStatus();
             String hint = ntHint(st);
             if (hint != null) return hint;
             if (st != 0) return m + "（0x" + Integer.toHexString(st).toUpperCase(Locale.US) + "）";
@@ -115,84 +143,161 @@ public class SmbStore {
         return f.format(new Date(ms));
     }
 
-    public static List<WebDav.Item> list(String url, String user, String pass) {
+    /** 服务器上能看到的共享名，用来提示“是不是名字写错了” */
+    public static List<String> shares(String hostPart, String user, String pass) {
+        List<String> out = new ArrayList<>();
         try {
-            CIFSContext c = ctx(user, pass);
-            SmbFile dir = new SmbFile(clean(url) + "/", c);
-            if (!dir.exists()) { lastError = "目录不存在：" + clean(url); return null; }
-            SmbFile[] fs = dir.listFiles();
-            List<WebDav.Item> out = new ArrayList<>();
+            SmbFile root = new SmbFile("smb://" + hostPart.replaceAll("/+$", "") + "/", ctx(user, pass));
+            SmbFile[] fs = root.listFiles();
             if (fs != null) {
                 for (SmbFile f : fs) {
                     String n = f.getName();
                     if (n.endsWith("/")) n = n.substring(0, n.length() - 1);
-                    if (f.isDirectory()) continue;
-                    if (!n.toLowerCase(Locale.US).endsWith(".pmbak")) continue;
-                    WebDav.Item it = new WebDav.Item();
-                    it.name = n;
-                    it.size = f.length();
-                    it.date = rfc1123(f.lastModified());
-                    out.add(it);
+                    out.add(n);
                 }
+                Collections.sort(out);
             }
-            Collections.sort(out, (a, b) -> b.name.compareTo(a.name));
-            return out;
-        } catch (Exception e) {
-            lastError = msg(e);
-            return null;
+        } catch (Exception ignored) {
         }
+        return out;
+    }
+
+    public static List<WebDav.Item> list(String url, String user, String pass) {
+        Exception last = null;
+        for (String u : variants(url)) {
+            try {
+                return listOnce(u, user, pass);
+            } catch (SmbException e) {
+                last = e;
+                if (e.getNtStatus() != 0xC00000CC) break;
+            } catch (Exception e) {
+                last = e;
+                break;
+            }
+        }
+        lastError = msg(last);
+        return null;
+    }
+
+    private static List<WebDav.Item> listOnce(String url, String user, String pass) throws Exception {
+        SmbFile dir = new SmbFile(url + "/", ctx(user, pass));
+        if (!dir.exists()) { lastError = "目录不存在：" + url; return null; }
+        SmbFile[] fs = dir.listFiles();
+        List<WebDav.Item> out = new ArrayList<>();
+        if (fs != null) {
+            for (SmbFile f : fs) {
+                String n = f.getName();
+                if (n.endsWith("/")) n = n.substring(0, n.length() - 1);
+                if (f.isDirectory()) continue;
+                if (!n.toLowerCase(Locale.US).endsWith(".pmbak")) continue;
+                WebDav.Item it = new WebDav.Item();
+                it.name = n;
+                it.size = f.length();
+                it.date = rfc1123(f.lastModified());
+                out.add(it);
+            }
+        }
+        Collections.sort(out, (a, b) -> b.name.compareTo(a.name));
+        return out;
     }
 
     public static String put(String url, String user, String pass, File file, String remoteName) {
-        try {
-            CIFSContext c = ctx(user, pass);
-            SmbFile dir = new SmbFile(clean(url) + "/", c);
-            if (!dir.exists()) dir.mkdirs();
-            SmbFile target = new SmbFile(dir, remoteName);
-            try (OutputStream os = new SmbFileOutputStream(target);
-                 FileInputStream in = new FileInputStream(file)) {
-                byte[] buf = new byte[64 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+        Exception last = null;
+        for (String u : variants(url)) {
+            try {
+                return putOnce(u, user, pass, file, remoteName);
+            } catch (SmbException e) {
+                last = e;
+                if (e.getNtStatus() != 0xC00000CC) break;
+            } catch (Exception e) {
+                last = e;
+                break;
             }
-            return null;
-        } catch (Exception e) {
-            return msg(e);
         }
+        return last == null ? "上传失败" : msg(last);
+    }
+
+    private static String putOnce(String url, String user, String pass, File file, String remoteName) throws Exception {
+        CIFSContext c = ctx(user, pass);
+        SmbFile dir = new SmbFile(url + "/", c);
+        if (!dir.exists()) dir.mkdirs();
+        SmbFile target = new SmbFile(dir, remoteName);
+        try (OutputStream os = new SmbFileOutputStream(target);
+             FileInputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+        }
+        return null;
     }
 
     public static String get(String url, String user, String pass, String remoteName, File out) {
-        try {
-            CIFSContext c = ctx(user, pass);
-            SmbFile src = new SmbFile(new SmbFile(clean(url) + "/", c), remoteName);
-            try (InputStream in = new SmbFileInputStream(src);
-                 OutputStream os = new FileOutputStream(out)) {
-                byte[] buf = new byte[64 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+        Exception last = null;
+        for (String u : variants(url)) {
+            try {
+                return getOnce(u, user, pass, remoteName, out);
+            } catch (SmbException e) {
+                last = e;
+                if (e.getNtStatus() != 0xC00000CC) break;
+            } catch (Exception e) {
+                last = e;
+                break;
             }
-            return null;
-        } catch (Exception e) {
-            return msg(e);
         }
+        return last == null ? "下载失败" : msg(last);
+    }
+
+    private static String getOnce(String url, String user, String pass, String remoteName, File out) throws Exception {
+        CIFSContext c = ctx(user, pass);
+        SmbFile src = new SmbFile(new SmbFile(url + "/", c), remoteName);
+        try (InputStream in = new SmbFileInputStream(src);
+             OutputStream os = new FileOutputStream(out)) {
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+        }
+        return null;
     }
 
     /** 写探测：null=可写 */
     public static String probeWrite(String url, String user, String pass) {
         String probe = "pm-probe-" + System.currentTimeMillis() + ".txt";
-        try {
-            CIFSContext c = ctx(user, pass);
-            SmbFile dir = new SmbFile(clean(url) + "/", c);
-            if (!dir.exists()) dir.mkdirs();
-            SmbFile f = new SmbFile(dir, probe);
-            try (OutputStream os = new SmbFileOutputStream(f)) { os.write("PhotoMark".getBytes()); }
-            try { f.delete(); } catch (Exception ignored) { }
-            return null;
-        } catch (Exception e) {
-            String m = msg(e);
-            lastError = m;
-            return m;
+        Exception last = null;
+        for (String u : variants(url)) {
+            try {
+                return probeOnce(u, user, pass, probe);
+            } catch (SmbException e) {
+                last = e;
+                if (e.getNtStatus() != 0xC00000CC) break;
+            } catch (Exception e) {
+                last = e;
+                break;
+            }
         }
+        String m = last == null ? "写入失败" : msg(last);
+        if (m.startsWith("共享文件夹不存在")) {
+            List<String> shareList = shares(url.replaceFirst("(?i)^smb://", "").split("/")[0], user, pass);
+            if (!shareList.isEmpty()) {
+                StringBuilder sb = new StringBuilder(m).append("。服务器上能看到的：");
+                for (int i = 0; i < shareList.size() && i < 6; i++) {
+                    if (i > 0) sb.append("、");
+                    sb.append(shareList.get(i));
+                }
+                m = sb.toString();
+            }
+        }
+        lastError = m;
+        return m;
+    }
+
+    private static String probeOnce(String url, String user, String pass, String probe) throws Exception {
+        CIFSContext c = ctx(user, pass);
+        SmbFile dir = new SmbFile(url + "/", c);
+        if (!dir.exists()) dir.mkdirs();
+        SmbFile f = new SmbFile(dir, probe);
+        try (OutputStream os = new SmbFileOutputStream(f)) { os.write("PhotoMark".getBytes()); }
+        try { f.delete(); } catch (Exception ignored) { }
+        return null;
     }
 
     public static String parentUrl(String url) {

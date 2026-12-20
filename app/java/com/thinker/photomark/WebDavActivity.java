@@ -216,7 +216,7 @@ public class WebDavActivity extends Activity {
 
             LinearLayout r5 = PmUi.row(this, "备份目录", "", false);
             smbDir = PmUi.valueOf(r5);
-            r5.setOnClickListener(v -> editValue("smb_dir", "留空 = 分享根目录", "PhotoMark", smbDir));
+            r5.setOnClickListener(v -> editValue("smb_dir", "留空 = " + SmbStore.DEFAULT_DIR, SmbStore.DEFAULT_DIR, smbDir));
             card1.addView(r5);
             card1.addView(PmUi.divider(this));
         }
@@ -276,12 +276,14 @@ public class WebDavActivity extends Activity {
             String share = sp.getString("smb_share", "");
             String user = sp.getString("smb_user", "");
             String pass = sp.getString("smb_pass", "");
-            String dir = sp.getString("smb_dir", "PhotoMark");
+            String dir = sp.getString("smb_dir", "").trim();
             fill(smbHost, host, "未设置");
             fill(smbShare, share, "未设置");
             fill(smbUser, user, "来宾");
             fill(smbPass, pass, "未设置");
-            fill(smbDir, dir, "分享根目录");
+            // 目录留空 = 用默认 PhotoMark（灰字）；手动填过才用主题色
+            smbDir.setText(dir.isEmpty() ? SmbStore.DEFAULT_DIR : dir);
+            smbDir.setTextColor(dir.isEmpty() ? Theme.TEXT2 : Theme.ACCENT);
             if (host.isEmpty()) {
                 status.setText("● 未配置服务器地址");
                 status.setTextColor(Theme.HINT);

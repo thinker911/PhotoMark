@@ -12,7 +12,7 @@ public class Icons {
     public static final int CAMERA = 0, GALLERY = 1, BACK = 2, UNDO = 3, REDO = 4,
             SAVE = 5, TRASH = 6, MORE = 7, SEARCH = 8, GRID = 9,
             T_ARROW = 10, T_DIM = 11, T_RECT = 12, T_CIRCLE = 13, T_TEXTBOX = 14,
-            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24, DOWNLOAD = 25, REFRESH = 26, CHECK_ALL = 27, CIRCLE = 28, CIRCLE_CHECK = 29;
+            T_TEXT = 15, T_PEN = 16, T_MOSAIC = 17, PLUS = 18, PENCIL = 19, CHECK = 20, DRAG = 21, UPLOAD = 22, GEAR = 23, X = 24, DOWNLOAD = 25, REFRESH = 26, CHECK_ALL = 27, CIRCLE = 28, CIRCLE_CHECK = 29, RESTORE = 30;
 
     private static final android.util.LruCache<String, Bitmap> CACHE =
             new android.util.LruCache<>(64);
@@ -281,6 +281,34 @@ public class Icons {
                     cv.drawLine(ex, ey, ex + L * (float) Math.cos(ang),
                             ey + L * (float) Math.sin(ang), p);
                 }
+                break;
+            }
+            case RESTORE: {
+                // 逆时针回环（留缺口）+ 实心三角箭头 + 钟表指针：恢复 = 回到某一时刻
+                float cx = 12f * u, cy = 12f * u, rr = 7.0f * u;
+                float a0 = 64f, a1 = 332f;
+                Path rp = new Path();
+                rp.addArc(new RectF(cx - rr, cy - rr, cx + rr, cy + rr), a0, a1 - a0);
+                cv.drawPath(rp, p);
+                double th = Math.toRadians(a0);
+                float ex = cx + rr * (float) Math.cos(th);
+                float ey = cy + rr * (float) Math.sin(th);
+                double tan = Math.atan2(-Math.cos(th), Math.sin(th));   // 逆时针切向
+                float L = 3.0f * u, w = 1.7f * u;
+                float tx = ex + L * (float) Math.cos(tan + Math.PI);
+                float ty = ey + L * (float) Math.sin(tan + Math.PI);
+                float nx = -(float) Math.sin(tan), ny = (float) Math.cos(tan);
+                Path head = new Path();
+                head.moveTo(tx, ty);
+                head.lineTo(ex + nx * w, ey + ny * w);
+                head.lineTo(ex - nx * w, ey - ny * w);
+                head.close();
+                Paint hp = new Paint(p);
+                hp.setStyle(Paint.Style.FILL);
+                cv.drawPath(head, hp);
+                // 钟表指针：分针朝上 3.3u，时针朝右下 2.5u
+                cv.drawLine(cx, cy, cx, cy - 3.3f * u, p);
+                cv.drawLine(cx, cy, cx + 2.5f * u, cy + 1.0f * u, p);
                 break;
             }
             case X:

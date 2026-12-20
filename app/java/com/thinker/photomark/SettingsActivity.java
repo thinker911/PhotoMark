@@ -250,7 +250,16 @@ public class SettingsActivity extends Activity {
 
         // ── 最近备份
         LinearLayout c3 = PmUi.card(this);
-        c3.addView(PmUi.title(this, "最近备份"));
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(PmUi.title(this, "最近备份"));
+        TextView tip = new TextView(this);
+        tip.setText("（点击恢复图标即可恢复备份）");
+        tip.setTextSize(11);
+        tip.setTextColor(Theme.TEXT2);
+        tip.setPadding(dp(8), 0, 0, 0);
+        titleRow.addView(tip);
+        c3.addView(titleRow);
         upStatus = new TextView(this);
         upStatus.setTextSize(12);
         upStatus.setPadding(0, dp(4), 0, 0);
@@ -486,7 +495,7 @@ public class SettingsActivity extends Activity {
         final int n = Math.min(10, items.size());
         for (int i = 0; i < n; i++) {
             backupBox.addView(backupRow(items.get(i)));
-            if (i < n - 1) backupBox.addView(PmUi.divider(this));
+            if (i < n - 1) backupBox.addView(thinDivider());
         }
         if (items.size() > n) {
             final TextView more = new TextView(this);
@@ -498,7 +507,7 @@ public class SettingsActivity extends Activity {
             more.setOnClickListener(v -> {
                 backupBox.removeView(more);
                 for (int i = n; i < allBackups.size(); i++) {
-                    backupBox.addView(PmUi.divider(this));
+                    backupBox.addView(thinDivider());
                     backupBox.addView(backupRow(allBackups.get(i)));
                 }
             });
@@ -521,7 +530,7 @@ public class SettingsActivity extends Activity {
         r.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(4);
         r.setLayoutParams(lp);
 
         TextView n = new TextView(this);
@@ -543,9 +552,9 @@ public class SettingsActivity extends Activity {
         }
 
         ImageView dl = new ImageView(this);
-        dl.setImageBitmap(Icons.make(this, Icons.DOWNLOAD, Theme.ACCENT, dp(20)));
-        dl.setPadding(dp(8), dp(8), 0, dp(8));
-        dl.setOnClickListener(v -> downloadItem(it));
+        dl.setImageBitmap(Icons.make(this, Icons.RESTORE, Theme.DANGER, dp(20)));
+        dl.setPadding(dp(8), dp(9), 0, dp(9));
+        dl.setOnClickListener(v -> restoreItem(it));
         r.addView(dl);
         return r;
     }
@@ -609,6 +618,59 @@ public class SettingsActivity extends Activity {
     }
 
     /** 把服务器上的备份下载到手机 Download/PhotoMark */
+    /** 列表里用的细分隔线：上下 8dp，比全局 divider 紧 */
+    private View thinDivider() {
+        View v = new View(this);
+        v.setBackgroundColor(Theme.STROKE_SOFT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f)));
+        lp.topMargin = dp(8);
+        lp.bottomMargin = dp(8);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** 点恢复图标：先弹覆盖确认，红按钮，确认后才下载+恢复 */
+    private void restoreItem(final WebDav.Item it) {
+        PmDialog.alert(this, "恢复备份",
+                "将用这一份备份覆盖当前全部数据：\n照片、标注工程、分组。\n覆盖后不能撤销，确定继续？\n\n"
+                        + prettyName(it.name) + "\n下载后自动恢复，期间请别退出")
+                .danger()
+                .ok("覆盖恢复", () -> startRestore(it))
+                .cancel("取消", null)
+                .show();
+    }
+
+    private void startRestore(final WebDav.Item it) {
+        PmToast.show(this, "开始下载…", Toast.LENGTH_SHORT);
+        final String url = listBase != null ? listBase : Remote.dirUrl(this);
+        final File tmp = new File(getCacheDir(), "restore.pmbak");
+        new Thread(() -> {
+            String err = Remote.get(this, url, it.name, tmp);
+            String body;
+            boolean ok = false;
+            if (err == null) {
+                try {
+                    int[] r = Backup.restore(this, android.net.Uri.fromFile(tmp));
+                    ok = true;
+                    body = "已恢复：" + r[0] + " 张照片 · " + r[1] + " 个分组";
+                } catch (Exception e) {
+                    body = "恢复失败：" + e.getMessage();
+                }
+            } else {
+                body = "下载失败：" + err;
+            }
+            final boolean fok = ok;
+            final String msg = body;
+            runOnUiThread(() -> {
+                if (tmp.exists()) tmp.delete();
+                PmToast.show(this, msg, Toast.LENGTH_LONG);
+                if (fok) finish();          // 回首页，让主界面重新加载
+                else loadBackups();
+            });
+        }).start();
+    }
+
     private void downloadItem(final WebDav.Item it) {
         PmToast.show(this, "开始下载…");
         final String url = listBase != null ? listBase : Remote.dirUrl(this);

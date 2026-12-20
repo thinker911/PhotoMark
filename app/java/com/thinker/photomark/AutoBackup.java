@@ -28,6 +28,11 @@ public class AutoBackup {
         return dir.isEmpty() ? url : url + "/" + dir;
     }
 
+    /** 上次备份时间按服务器类型分开记，切换类型不会互相耽误 */
+    private static String lastKey(Context c) {
+        return Remote.isSmb(c) ? "last_smb" : "last_dav";
+    }
+
     /** 是否到期 */
     public static boolean due(Context c) {
         SharedPreferences p = sp(c);
@@ -35,7 +40,7 @@ public class AutoBackup {
         if (url == null || url.isEmpty()) return false;
         if (!p.getBoolean("auto", true)) return false;
         int days = p.getInt("days", 7);
-        long last = p.getLong("dav_last", 0);
+        long last = p.getLong(lastKey(c), p.getLong("dav_last", 0));
         if (last == 0) return true;
         return System.currentTimeMillis() - last >= days * 24L * 60L * 60L * 1000L;
     }
@@ -71,7 +76,8 @@ public class AutoBackup {
                 String err = Remote.put(c, tmp, name);
                 final String note = "OK_PARENT".equals(err) ? "（填写的目录不可写，已传到上级目录）" : "";
                 if (err == null || "OK_PARENT".equals(err)) {
-                    p.edit().putLong("dav_last", System.currentTimeMillis())
+                    p.edit().putLong(lastKey(c), System.currentTimeMillis())
+                            .putLong("dav_last", System.currentTimeMillis())
                             .putBoolean("dav_uploading", false).remove("dav_fail_msg").apply();
                     new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(true, "已上传 " + name + note); });
                 } else {

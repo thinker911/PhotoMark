@@ -151,6 +151,11 @@ public class WebDavActivity extends Activity {
 
         LinearLayout typeRow = PmUi.row(this, "服务器类型", "", false);
         typeVal = PmUi.valueOf(typeRow);
+        typeVal.setTextColor(Theme.ACCENT);
+        Chevron chev = new Chevron(this, 0x66FFFFFF, dp(16));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(16), dp(16));
+        clp.leftMargin = dp(6);
+        typeRow.addView(chev, clp);
         typeRow.setOnClickListener(v -> pickType());
         card1.addView(typeRow);
         card1.addView(PmUi.divider(this));
@@ -350,6 +355,32 @@ public class WebDavActivity extends Activity {
                 fail(err);
             });
         }).start();
+    }
+
+    /** 右尖括号：16dp 网格、线宽 2、圆头 */
+    private static class Chevron extends View {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private float w;
+        Chevron(android.content.Context c, int color, float sizePx) {
+            super(c);
+            w = sizePx;
+            p.setColor(color);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            p.setStrokeWidth(sizePx * 0.125f);
+        }
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            float h = w * 0.5f;
+            float y = getHeight() / 2f;
+            float x = (getWidth() - h * 0.55f) / 2f;
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(x, y - h * 0.5f);
+            path.lineTo(x + h * 0.55f, y);
+            path.lineTo(x, y + h * 0.5f);
+            canvas.drawPath(path, p);
+        }
     }
 
     private void ok(String msg) {

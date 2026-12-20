@@ -1,3 +1,9 @@
+## v1.1.52
+
+- 修 SMB 登录报 `no such algorithm: AESCMAC for provider BC`：精简 BC 去掉了 jcajce 的算法封装，SMB3 要的 AES-CMAC 只能自己补
+- 自己实现 AES-CMAC（底层用包内的 BC CMac + AESEngine），已对照 NIST 标准向量校验（空消息、单块）
+- 占位 Provider 里除了 MD4 再登记 Mac.AESCMAC
+
 ## v1.1.51
 
 - 服务器配置页里已填写的值改用主题色显示，占位说明（未设置 / 来宾 / 根目录）保持灰字

@@ -11,5 +11,6 @@ public final class BouncyCastleProvider extends Provider {
     public BouncyCastleProvider() {
         super("BC", 1.0d, "PhotoMark MD4 shim");
         put("MessageDigest.MD4", "com.thinker.photomark.Md4");
+        put("Mac.AESCMAC", "com.thinker.photomark.AesCmac");
     }
 }

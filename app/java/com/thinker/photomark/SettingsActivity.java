@@ -506,6 +506,16 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** 备份文件大小：不到 1G 用 MB，超过就换 G */
+    private static String sizeText(long bytes) {
+        double mb = bytes / 1048576.0;
+        if (mb >= 1024) return String.format(Locale.US, "%.2f G", mb / 1024.0);
+        if (mb >= 100) return String.format(Locale.US, "%.0f MB", mb);
+        if (mb >= 10) return String.format(Locale.US, "%.1f MB", mb);
+        if (mb >= 1) return String.format(Locale.US, "%.1f MB", mb);
+        return Math.max(1, bytes / 1024) + " KB";
+    }
+
     private View backupRow(final WebDav.Item it) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -514,22 +524,23 @@ public class SettingsActivity extends Activity {
         lp.topMargin = dp(10);
         r.setLayoutParams(lp);
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
         TextView n = new TextView(this);
         n.setText(prettyName(it.name));
         n.setTextColor(Theme.TEXT);
         n.setTextSize(13);
         n.setSingleLine();
-        col.addView(n);
-        TextView sz = new TextView(this);
-        sz.setText((it.size > 0 ? (it.size / 1024 / 1024f >= 1 ? String.format(Locale.US, "%.1f MB", it.size / 1048576f) : (it.size / 1024) + " KB") : "")
-                + (it.date != null && !it.date.isEmpty() ? " · " + shortDate(it.date) : ""));
-        sz.setTextColor(Theme.TEXT2);
-        sz.setTextSize(12);
-        sz.setPadding(0, dp(3), 0, 0);
-        col.addView(sz);
-        r.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        r.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        if (it.size > 0) {
+            TextView sz = new TextView(this);
+            sz.setText(sizeText(it.size));
+            sz.setTextColor(Theme.ACCENT);
+            sz.setTextSize(12);
+            sz.setSingleLine();
+            sz.setPadding(dp(10), 0, dp(16), 0);   // 与下载图标拉开距离
+            r.addView(sz, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         ImageView dl = new ImageView(this);
         dl.setImageBitmap(Icons.make(this, Icons.DOWNLOAD, Theme.ACCENT, dp(20)));

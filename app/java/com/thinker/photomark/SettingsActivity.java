@@ -758,11 +758,12 @@ public class SettingsActivity extends Activity {
             String err = Remote.get(this, url, it.name, tmp);
             String body;
             boolean ok = false;
+            int[] res = null;
             if (err == null) {
                 try {
-                    int[] r = Backup.restore(this, android.net.Uri.fromFile(tmp));
+                    res = Backup.restore(this, android.net.Uri.fromFile(tmp));
                     ok = true;
-                    body = "已恢复：" + r[0] + " 张照片 · " + r[1] + " 个分组";
+                    body = null;
                 } catch (Exception e) {
                     body = "恢复失败：" + e.getMessage();
                 }
@@ -771,11 +772,22 @@ public class SettingsActivity extends Activity {
             }
             final boolean fok = ok;
             final String msg = body;
+            final int[] r = res;
             runOnUiThread(() -> {
                 if (tmp.exists()) tmp.delete();
-                PmToast.show(this, msg, Toast.LENGTH_LONG);
-                if (fok) finish();          // 回首页，让主界面重新加载
-                else loadBackups();
+                if (fok && r != null) {
+                    // 恢复完要停在页面上给个明确回执，再回首页
+                    PmDialog.alert(this, "恢复完成",
+                            "照片　" + r[0] + " 张\n分组　" + r[1] + " 个\n"
+                                    + "设置　" + (r.length > 2 && r[2] > 0 ? "已一并恢复" : "旧备份不含设置"))
+                            .centerText()
+                            .okOnly()
+                            .ok("好", this::finish)
+                            .show();
+                } else {
+                    PmToast.show(this, msg, Toast.LENGTH_LONG);
+                    loadBackups();
+                }
             });
         }).start();
     }

@@ -39,6 +39,7 @@ public class PmDialog {
     private String[] choices;     // 单选列表
     private int choiceSelected = -1;
     private String okText, cancelText;
+    private boolean okOnly;
     private Runnable onOk, onCancel;
     private OnPick onAction, onChoice;
 
@@ -53,6 +54,9 @@ public class PmDialog {
     }
 
     public PmDialog msg(String m) { message = m; return this; }
+
+    /** 只留一个确认按钮（结果回执用，不出现「取消」） */
+    public PmDialog okOnly() { okOnly = true; return this; }
 
     /** 正文里这段文字用主题色高亮（文件名、金额等关键信息） */
     public PmDialog accent(String part) { accentPart = part; return this; }
@@ -344,9 +348,11 @@ public class PmDialog {
                 dlg.dismiss();
                 if (onCancel != null) onCancel.run();
             });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(44), 1);
-            clp.rightMargin = dp(12);
-            row.addView(c, clp);
+            if (!okOnly) {
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(44), 1);
+                clp.rightMargin = dp(12);
+                row.addView(c, clp);
+            }
 
             TextView o = new TextView(act);
             o.setText(okText == null ? "确定" : okText);

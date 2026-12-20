@@ -361,28 +361,34 @@ public class WebDav {
 
     /** 上传文件；返回 null 成功，"OK_PARENT" 写到了上级，其它为错误 */
     public static String put(String url, String user, String pass, File file, String remoteName) {
-        return putTo(normalize(url), user, pass, file, remoteName, true);
+        return put(url, user, pass, file, remoteName, null);
     }
 
-    private static String putTo(String url, String user, String pass, File file, String remoteName, boolean allowParent) {
+    public static String put(String url, String user, String pass, File file, String remoteName,
+                             Backup.ByteProgress pr) {
+        return putTo(normalize(url), user, pass, file, remoteName, true, pr);
+    }
+
+    private static String putTo(String url, String user, String pass, File file, String remoteName,
+                                boolean allowParent, Backup.ByteProgress pr) {
         try {
             String base = url;
             while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
             int code = probe(base, user, pass);
             if (code == 404) mkdir(base, user, pass);
             String target = join(base, remoteName);
-            Resp r = sendFile(target, user, pass, file);
+            Resp r = sendFile(target, user, pass, file, pr);
             if (r.code >= 200 && r.code < 300) return null;
             if (r.code == 409 || r.code == 403) {
                 mkdirs(base, user, pass);
-                Resp r3 = sendFile(target, user, pass, file);
+                Resp r3 = sendFile(target, user, pass, file, pr);
                 if (r3.code >= 200 && r3.code < 300) return null;
                 r = r3;
             }
             if (r.code == 405 && allowParent) {
                 String parent = parentOf(base);
                 if (parent != null) {
-                    String r2 = putTo(parent, user, pass, file, remoteName, false);
+                    String r2 = putTo(parent, user, pass, file, remoteName, false, pr);
                     if (r2 == null) return "OK_PARENT";
                 }
             }
@@ -394,6 +400,10 @@ public class WebDav {
 
     /** 流式上传体：按 256KB 一批写出去，比 OkHttp 默认 8K 拷贝少很多次系统调用 */
     private static okhttp3.RequestBody fileBody(final File file) {
+        return fileBody(file, null);
+    }
+
+    private static okhttp3.RequestBody fileBody(final File file, final Backup.ByteProgress pr) {
         return new okhttp3.RequestBody() {
             @Override public okhttp3.MediaType contentType() {
                 return okhttp3.MediaType.parse("application/octet-stream");
@@ -401,16 +411,22 @@ public class WebDav {
             @Override public long contentLength() { return file.length(); }
             @Override public void writeTo(okio.BufferedSink sink) throws java.io.IOException {
                 byte[] buf = new byte[256 * 1024];
+                long total = file.length(), done = 0;
                 try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
                     int r;
-                    while ((r = in.read(buf)) > 0) sink.write(buf, 0, r);
+                    while ((r = in.read(buf)) > 0) {
+                        sink.write(buf, 0, r);
+                        done += r;
+                        if (pr != null) pr.onProgress(done, total);
+                    }
                 }
             }
         };
     }
 
     /** PUT 文件（流式，不占内存），内部处理 Digest 与重定向 */
-    private static Resp sendFile(String target, String user, String pass, File file) throws Exception {
+    private static Resp sendFile(String target, String user, String pass, File file,
+                                 Backup.ByteProgress pr) throws Exception {
         String cur = target;
         String auth = basic(user, pass);
         boolean digestTried = false;
@@ -419,7 +435,7 @@ public class WebDav {
                     .url(cur)
                     .header("User-Agent", UA)
                     .header("Authorization", auth)
-                    .method("PUT", fileBody(file))
+                    .method("PUT", fileBody(file, pr))
                     .build();
             okhttp3.Response r = http().newCall(req).execute();
             int code = r.code();
@@ -545,7 +561,7 @@ public class WebDav {
             tmp = File.createTempFile("pmprobe", ".txt");
             try (FileOutputStream fo = new FileOutputStream(tmp)) { fo.write("PhotoMark".getBytes()); }
             String target = join(url, name);
-            Resp r = sendFile(target, user, pass, tmp);
+            Resp r = sendFile(target, user, pass, tmp, null);
             if (r.code >= 200 && r.code < 300) {
                 call("DELETE", target, user, pass, null, null, null, READ);
                 return null;

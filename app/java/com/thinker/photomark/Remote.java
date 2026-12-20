@@ -42,11 +42,15 @@ public class Remote {
     }
 
     public static String put(Context c, File f, String name) {
+        return put(c, f, name, null);
+    }
+
+    public static String put(Context c, File f, String name, Backup.ByteProgress pr) {
         SharedPreferences p = sp(c);
         if (isSmb(c)) {
-            return SmbStore.put(SmbStore.base(p), p.getString("smb_user", ""), p.getString("smb_pass", ""), f, name);
+            return SmbStore.put(SmbStore.base(p), p.getString("smb_user", ""), p.getString("smb_pass", ""), f, name, pr);
         }
-        return WebDav.put(AutoBackup.base(p), p.getString("dav_user", ""), p.getString("dav_pass", ""), f, name);
+        return WebDav.put(AutoBackup.base(p), p.getString("dav_user", ""), p.getString("dav_pass", ""), f, name, pr);
     }
 
     public static String get(Context c, String url, String name, File out) {

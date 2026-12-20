@@ -68,23 +68,46 @@ public class AutoBackup {
 
     public interface Callback { void done(boolean ok, String msg); }
 
+    // 给 UI 轮询用的实时状态：打包中 / 上传中 + 百分比
+    public static volatile boolean running = false;
+    public static volatile String stage = "";
+    public static volatile int pct = 0;
+
+    private static void setStage0(long done, long total) { setStage("打包中", done, total); }
+
+    private static void setStage1(long done, long total) { setStage("上传中", done, total); }
+
+    private static void setStage(String st, long done, long total) {
+        stage = st;
+        int p = total > 0 ? (int) (done * 100 / total) : 0;
+        pct = p < 0 ? 0 : (p > 100 ? 100 : p);
+    }
+
     /** 立即备份一次（后台线程） */
     public static void run(final Context c, final Callback cb) {
         final SharedPreferences p = sp(c);
         final String url = Remote.dirUrl(c);
-        if (url.isEmpty()) { if (cb != null) cb.done(false, "请先在服务器配置里填好地址"); return; }
+        if (url.isEmpty()) {
+            p.edit().putString("dav_fail_msg", "请先在服务器配置里填好地址").apply();
+            if (cb != null) cb.done(false, "请先在服务器配置里填好地址");
+            return;
+        }
         if (p.getBoolean("wifi", true) && !onWifi(c)) {
+            p.edit().putString("dav_fail_msg", "未连接 WiFi，已跳过上传").apply();
             if (cb != null) cb.done(false, "未连接 WiFi，已跳过上传");
             return;
         }
         final File tmp = new File(c.getCacheDir(), "pmbak.tmp");
-        PmToast.show(c, "备份上传中……");
+        // 进度只在设置页那行显示，不再弹提示条
+        running = true;
+        setStage("打包中", 0, 1);
         p.edit().putBoolean("dav_uploading", true).remove("dav_fail_msg").apply();
         new Thread(() -> {
             String name = "PhotoMark-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".pmbak";
             try {
-                Backup.exportToFile(c, tmp);
-                String err = Remote.put(c, tmp, name);
+                Backup.exportToFile(c, tmp, AutoBackup::setStage0);
+                setStage("上传中", 0, tmp.length());
+                String err = Remote.put(c, tmp, name, AutoBackup::setStage1);
                 final String note = "OK_PARENT".equals(err) ? "（填写的目录不可写，已传到上级目录）" : "";
                 if (err == null || "OK_PARENT".equals(err)) {
                     p.edit().putLong(lastKey(c), System.currentTimeMillis())
@@ -101,6 +124,9 @@ public class AutoBackup {
                 new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(false, "打包失败：" + e.getMessage()); });
             } finally {
                 if (tmp.exists()) tmp.delete();
+                running = false;
+                stage = "";
+                pct = 0;
             }
         }).start();
     }

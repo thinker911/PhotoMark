@@ -34,22 +34,42 @@ public class Backup {
 
     public static void export(Context ctx, Uri dest) throws Exception {
         try (OutputStream os = ctx.getContentResolver().openOutputStream(dest)) {
-            zipAll(ctx, os);
+            zipAll(ctx, os, null);
         }
     }
 
     /** 打包到本地文件，供 WebDAV 上传使用 */
+    /** 打包进度回调：已处理字节 / 总字节 */
+    public interface ByteProgress { void onProgress(long done, long total); }
+
     public static void exportToFile(Context ctx, File out) throws Exception {
+        exportToFile(ctx, out, null);
+    }
+
+    public static void exportToFile(Context ctx, File out, ByteProgress pr) throws Exception {
         File p = out.getParentFile();
         if (p != null && !p.exists()) p.mkdirs();
         try (OutputStream os = new FileOutputStream(out)) {
-            zipAll(ctx, os);
+            zipAll(ctx, os, pr);
         }
     }
 
-    private static void zipAll(Context ctx, OutputStream os) throws Exception {
+    /** 目录里所有文件字节数（用于算打包百分比） */
+    private static long bytesOf(File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        long sum = 0;
+        File[] fs = f.listFiles();
+        if (fs != null) for (File c : fs) sum += bytesOf(c);
+        return sum;
+    }
+
+    private static void zipAll(Context ctx, OutputStream os, ByteProgress pr) throws Exception {
         Store.init(ctx);
         File root = new File(ctx.getFilesDir(), "pm");
+        final long[] done = {0};
+        final long total = bytesOf(new File(root, "photos")) + bytesOf(new File(root, "anno"))
+                + bytesOf(new File(root, "export")) + 64 * 1024;
         try (ZipOutputStream zos = new ZipOutputStream(os)) {
             // 内容是照片，deflate 基本压不动，直接存储能省掉大量 CPU
             zos.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
@@ -64,10 +84,10 @@ public class Backup {
             addSettings(zos, ctx);
             addIfExists(zos, "data.json", new File(root, "photos.json"));
             addIfExists(zos, "groups.json", new File(root, "groups.json"));
-            zipDir(new File(root, "photos"), "originals/", zos, null);
-            zipDir(new File(root, "anno"), "projects/", zos, null);
+            zipDir(new File(root, "photos"), "originals/", zos, null, done, total, pr);
+            zipDir(new File(root, "anno"), "projects/", zos, null, done, total, pr);
             File out = new File(root, "export");
-            if (out.exists()) zipDir(out, "photos/", zos, null);
+            if (out.exists()) zipDir(out, "photos/", zos, null, done, total, pr);
         }
     }
 
@@ -117,26 +137,38 @@ public class Backup {
     private static void addIfExists(ZipOutputStream zos, String name, File f) throws Exception {        if (f != null && f.isFile() && f.length() > 0) add(zos, name, f);
     }
 
-    private static void zipDir(File dir, String prefix, ZipOutputStream zos, String only) throws Exception {
+    private static void zipDir(File dir, String prefix, ZipOutputStream zos, String only,
+                               long[] done, long total, ByteProgress pr) throws Exception {
         if (dir == null || !dir.exists()) return;
         if (dir.isFile()) {
-            add(zos, prefix, dir);
+            add(zos, prefix, dir, done, total, pr);
             return;
         }
         File[] fs = dir.listFiles();
         if (fs == null) return;
         for (File f : fs) {
-            if (f.isDirectory()) zipDir(f, prefix, zos, only);
-            else add(zos, prefix + f.getName(), f);
+            if (f.isDirectory()) zipDir(f, prefix, zos, only, done, total, pr);
+            else add(zos, prefix + f.getName(), f, done, total, pr);
         }
     }
 
     private static void add(ZipOutputStream zos, String name, File f) throws Exception {
+        add(zos, name, f, null, 0, null);
+    }
+
+    private static void add(ZipOutputStream zos, String name, File f,
+                            long[] done, long total, ByteProgress pr) throws Exception {
         zos.putNextEntry(new ZipEntry(name));
         try (InputStream in = new FileInputStream(f)) {
             byte[] buf = new byte[64 * 1024];
             int r;
-            while ((r = in.read(buf)) > 0) zos.write(buf, 0, r);
+            while ((r = in.read(buf)) > 0) {
+                zos.write(buf, 0, r);
+                if (done != null) {
+                    done[0] += r;
+                    if (pr != null && total > 0) pr.onProgress(done[0], total);
+                }
+            }
         }
         zos.closeEntry();
     }

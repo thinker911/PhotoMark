@@ -204,10 +204,15 @@ public class SmbStore {
     }
 
     public static String put(String url, String user, String pass, File file, String remoteName) {
+        return put(url, user, pass, file, remoteName, null);
+    }
+
+    public static String put(String url, String user, String pass, File file, String remoteName,
+                             Backup.ByteProgress pr) {
         Exception last = null;
         for (String u : variants(url)) {
             try {
-                return putOnce(u, user, pass, file, remoteName);
+                return putOnce(u, user, pass, file, remoteName, pr);
             } catch (SmbException e) {
                 last = e;
                 if (e.getNtStatus() != 0xC00000CC) break;
@@ -219,7 +224,8 @@ public class SmbStore {
         return last == null ? "上传失败" : msg(last);
     }
 
-    private static String putOnce(String url, String user, String pass, File file, String remoteName) throws Exception {
+    private static String putOnce(String url, String user, String pass, File file, String remoteName,
+                                  Backup.ByteProgress pr) throws Exception {
         CIFSContext c = ctx(user, pass);
         SmbFile dir = new SmbFile(url + "/", c);
         if (!dir.exists()) dir.mkdirs();
@@ -227,11 +233,14 @@ public class SmbStore {
         try (SmbFileOutputStream os = new SmbFileOutputStream(target);
              FileInputStream in = new FileInputStream(file)) {
             byte[] buf = new byte[1024 * 1024];
+            long total = file.length(), done = 0;
             int r;
             while ((r = in.read(buf)) > 0) {
                 // 直接下发，跳过内部 64K 缓冲的二次拷贝
                 try { os.writeDirect(buf, 0, r, 0); }
                 catch (Exception e) { os.write(buf, 0, r); }
+                done += r;
+                if (pr != null) pr.onProgress(done, total);
             }
         }
         return null;

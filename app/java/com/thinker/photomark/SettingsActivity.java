@@ -35,6 +35,9 @@ public class SettingsActivity extends Activity {
     private LinearLayout backupBox;
     private ScrollView backupListScroll;
     private TextView countTv;
+    private LinearLayout progBox;
+    private TextView progLabel, progPct;
+    private View progFill, progRest;
     private boolean listExpanded = false;
     private TextView upStatus;
     private String listBase = null;
@@ -275,6 +278,41 @@ public class SettingsActivity extends Activity {
         countTv.setPadding(0, 0, dp(2), 0);               // 右边缘对齐下方垃圾桶图标的右边
         titleRow.addView(countTv);
         c3.addView(titleRow);
+        // ── 备份进度：打包中 → 上传中，只在这一行显示，不弹提示条
+        progBox = new LinearLayout(this);
+        progBox.setOrientation(LinearLayout.VERTICAL);
+        progBox.setPadding(0, dp(10), 0, 0);
+        LinearLayout progHead = new LinearLayout(this);
+        progHead.setGravity(Gravity.CENTER_VERTICAL);
+        progLabel = new TextView(this);
+        progLabel.setTextSize(12);
+        progLabel.setTextColor(Theme.TEXT2);
+        progLabel.setIncludeFontPadding(false);
+        progHead.addView(progLabel);
+        progHead.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        progPct = new TextView(this);
+        progPct.setTextSize(12);
+        progPct.setTextColor(Theme.ACCENT);
+        progPct.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        progPct.setIncludeFontPadding(false);
+        progHead.addView(progPct);
+        progBox.addView(progHead);
+
+        LinearLayout progBar = new LinearLayout(this);
+        progBar.setBackground(PmUi.round(Theme.STROKE_SOFT, dp(1), 0, 0));
+        LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2));
+        pblp.topMargin = dp(6);
+        progBar.setLayoutParams(pblp);
+        progFill = new View(this);
+        progFill.setBackground(PmUi.round(Theme.ACCENT, dp(1), 0, 0));
+        progRest = new View(this);
+        progBar.addView(progFill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.01f));
+        progBar.addView(progRest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 100f));
+        progBox.addView(progBar);
+        progBox.setVisibility(View.GONE);
+        c3.addView(progBox);
+
         upStatus = new TextView(this);
         upStatus.setTextSize(12);
         upStatus.setPadding(0, dp(4), 0, 0);
@@ -417,7 +455,6 @@ public class SettingsActivity extends Activity {
     private void backupNow() {
         AutoBackup.run(this, (ok, msg) -> {
             refreshUpStatus();
-            PmToast.show(this, ok ? "备份成功" : ("备份失败：" + msg), Toast.LENGTH_LONG);
             if (ok) loadBackups();
         });
         ui.removeCallbacks(statusTick);
@@ -453,17 +490,37 @@ public class SettingsActivity extends Activity {
         @Override
         public void run() {
             refreshUpStatus();
-            if (!isFinishing() && sp.getBoolean("dav_uploading", false)) ui.postDelayed(this, 1000);
+            if (!isFinishing() && (AutoBackup.running || sp.getBoolean("dav_uploading", false))) {
+                ui.postDelayed(this, 250);
+            }
         }
     };
+
+    /** 备份进度行：打包中/上传中 + 百分比，跑完就收起来 */
+    private void refreshProgress() {
+        if (progBox == null) return;
+        boolean run = AutoBackup.running;
+        progBox.setVisibility(run ? View.VISIBLE : View.GONE);
+        if (!run) return;
+        progLabel.setText(AutoBackup.stage);
+        progPct.setText(AutoBackup.pct + "%");
+        int p = Math.max(1, Math.min(100, AutoBackup.pct));
+        LinearLayout.LayoutParams a = (LinearLayout.LayoutParams) progFill.getLayoutParams();
+        a.weight = p;
+        progFill.setLayoutParams(a);
+        LinearLayout.LayoutParams b = (LinearLayout.LayoutParams) progRest.getLayoutParams();
+        b.weight = Math.max(1, 100 - p);
+        progRest.setLayoutParams(b);
+    }
 
     /** 标题下方那行：上传中 / 备份失败 / 不显示 */
     private void refreshUpStatus() {
         if (upStatus == null) return;
+        refreshProgress();
         boolean up = sp.getBoolean("dav_uploading", false);
         String fail = Remote.dirUrl(this).isEmpty() ? "" : sp.getString("dav_fail_msg", "");
         if (up) {
-            upStatus.setVisibility(View.VISIBLE);
+            upStatus.setVisibility(AutoBackup.running ? View.GONE : View.VISIBLE);
             upStatus.setText("最新备份正在上传中……");
             upStatus.setTextColor(Theme.ACCENT);
         } else if (fail != null && !fail.isEmpty()) {

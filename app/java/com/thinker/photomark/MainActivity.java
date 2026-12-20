@@ -107,11 +107,8 @@ public class MainActivity extends Activity {
         verifyFilesOnce();
         flushPendingDelete();
         grabShotIfAny();
-        ui.postDelayed(() -> AutoBackup.checkOnOpen(this, (ok, msg) -> {
-            reload();
-            PmToast.show(this, ok ? "自动备份成功" : ("自动备份失败：" + msg),
-                    android.widget.Toast.LENGTH_SHORT);
-        }), 1200);
+        // 自动备份全程静默：进度只在设置页那行显示，成功/失败都不弹提示条
+        ui.postDelayed(() -> AutoBackup.checkOnOpen(this, (ok, msg) -> reload()), 1200);
         recoverCaptureIfAny();
         syncShotCard();
     }

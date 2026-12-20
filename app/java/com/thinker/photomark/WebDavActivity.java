@@ -195,10 +195,11 @@ public class WebDavActivity extends Activity {
             card1.addView(r1);
             card1.addView(PmUi.divider(this));
 
-            LinearLayout r2 = PmUi.row(this, "分享名称", "", false);
+            LinearLayout r2 = PmUi.row(this, "共享文件夹", "", false);
             smbShare = PmUi.valueOf(r2);
-            r2.setOnClickListener(v -> editValue("smb_share", "分享名称", "photo", smbShare));
+            r2.setOnClickListener(v -> editValue("smb_share", "共享文件夹", "服务器上共享的名字，不是路径", smbShare));
             card1.addView(r2);
+            card1.addView(note("NAS 上那个共享的名字，例如 photo、homes"));
             card1.addView(PmUi.divider(this));
 
             LinearLayout r3 = PmUi.row(this, "账号", "", false);
@@ -313,6 +314,19 @@ public class WebDavActivity extends Activity {
         h[0].show();
     }
 
+    /** 卡片内的一行灰色说明 */
+    private TextView note(String t) {
+        TextView n = new TextView(this);
+        n.setText(t);
+        n.setTextSize(12);
+        n.setTextColor(Theme.TEXT2);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(4);
+        n.setLayoutParams(lp);
+        return n;
+    }
+
     private void editValue(final String key, String title, String hint, final TextView show) {
         final PmDialog[] h = new PmDialog[1];
         h[0] = PmDialog.of(this).input(sp.getString(key, ""), hint).ok("确定", () -> {
@@ -332,7 +346,7 @@ public class WebDavActivity extends Activity {
         }
         if (Remote.isSmb(this)) {
             if (sp.getString("smb_host", "").trim().isEmpty()) { PmToast.show(this, "请先填写服务器地址"); return; }
-            if (sp.getString("smb_share", "").trim().isEmpty()) { PmToast.show(this, "请先填写分享名称"); return; }
+            if (sp.getString("smb_share", "").trim().isEmpty()) { PmToast.show(this, "请先填写共享文件夹"); return; }
         }
         final String base = Remote.dirUrl(this);
         status.setText("● 正在连接…");

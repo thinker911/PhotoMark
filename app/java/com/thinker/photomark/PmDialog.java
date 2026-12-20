@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -169,12 +172,39 @@ public class PmDialog {
             et.setTextSize(15);
             et.setSingleLine(false);
             et.setBackground(round(Theme.BG, dp(12), dp(1), Theme.STROKE));
-            et.setPadding(dp(12), dp(11), dp(12), dp(11));
+            et.setPadding(dp(12), dp(11), dp(40), dp(11));
             et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(14);
-            card.addView(et, lp);
+
+            // 输入框右侧的清除按钮：有内容才出现，点一下清空
+            FrameLayout holder = new FrameLayout(act);
+            holder.addView(et, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            final TextView clear = new TextView(act);
+            clear.setText("✕");
+            clear.setTextSize(12);
+            clear.setTextColor(Theme.HINT);
+            clear.setGravity(Gravity.CENTER);
+            clear.setBackground(round(Theme.CARD2, dp(11), 0, 0));
+            clear.setVisibility(et.getText().length() > 0 ? View.VISIBLE : View.GONE);
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22));
+            clp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+            clp.rightMargin = dp(9);
+            holder.addView(clear, clp);
+            clear.setOnClickListener(v -> {
+                et.setText("");
+                et.requestFocus();
+            });
+            et.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable s) {
+                    clear.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+                }
+            });
+            card.addView(holder, lp);
             editView = et;
         }
         if (actions != null) {

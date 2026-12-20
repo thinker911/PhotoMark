@@ -23,7 +23,8 @@ public class PmDialog {
     public interface OnPick { void on(int index); }
 
     private final Activity act;
-    private String title, message, accentPart;
+    private String title, message;
+    private final java.util.List<String> accentParts = new java.util.ArrayList<>();
     private boolean centerText = true;   // 标题/正文/操作行默认居中；输入框与勾选列表保持左对齐
     private boolean centerChoices;       // 勾选列表文字也居中（无勾选项时用）
     private String headerLabel;          // 列表上方的一行操作（如「＋ 新建分组」）
@@ -58,8 +59,11 @@ public class PmDialog {
     /** 只留一个确认按钮（结果回执用，不出现「取消」） */
     public PmDialog okOnly() { okOnly = true; return this; }
 
-    /** 正文里这段文字用主题色高亮（文件名、金额等关键信息） */
-    public PmDialog accent(String part) { accentPart = part; return this; }
+    /** 正文里这段文字用主题色高亮（文件名、金额、条数等关键信息），可多次调用 */
+    public PmDialog accent(String part) {
+        if (part != null && !part.isEmpty()) accentParts.add(part);
+        return this;
+    }
 
     /** 正文与选项行文字水平居中 */
     public PmDialog centerText() { centerText = true; return this; }
@@ -162,15 +166,20 @@ public class PmDialog {
         }
         if (message != null) {
             TextView m = new TextView(act);
-            if (accentPart != null && !accentPart.isEmpty() && message.contains(accentPart)) {
-                android.text.SpannableString ss = new android.text.SpannableString(message);
-                int i0 = message.indexOf(accentPart);
-                ss.setSpan(new android.text.style.ForegroundColorSpan(Theme.ACCENT),
-                        i0, i0 + accentPart.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                m.setText(ss);
-            } else {
-                m.setText(message);
+            boolean painted = false;
+            android.text.SpannableString ss = new android.text.SpannableString(message);
+            for (String part : accentParts) {
+                int from = 0;
+                while (true) {
+                    int i0 = message.indexOf(part, from);
+                    if (i0 < 0) break;
+                    ss.setSpan(new android.text.style.ForegroundColorSpan(Theme.ACCENT),
+                            i0, i0 + part.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    from = i0 + part.length();
+                    painted = true;
+                }
             }
+            m.setText(painted ? ss : message);
             m.setTextSize(13);
             m.setTextColor(Theme.TEXT2);
             m.setLineSpacing(dp(4), 1f);

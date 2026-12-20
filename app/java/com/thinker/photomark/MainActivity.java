@@ -984,17 +984,27 @@ public class MainActivity extends Activity {
             }
             final boolean fOk = ok;
             final String fBody = body;
+            final int[] fNum = r == null ? new int[]{0, 0, 0} : r;
             runOnUiThread(() -> {
-                PmToast.showCenter(this, fOk ? "恢复完成" : "恢复失败", fBody, 3000);
-                if (fOk) {
-                    selected.clear();
-                    filter = "";
-                    // 设置（主题/颜色）可能被恢复成另一套：配色不同就整页重建，避免界面还是旧主题
-                    Theme.apply(this);
-                    if (uiDark != Theme.dark) { recreate(); return; }
-                    reload();
-                    rebuildChips();
+                if (!fOk) {
+                    PmToast.show(this, fBody, Toast.LENGTH_LONG);
+                    return;
                 }
+                PmDialog d = PmDialog.alert(this, "恢复完成", fBody)
+                        .centerText()
+                        .okOnly()
+                        .ok("好", () -> {
+                            selected.clear();
+                            filter = "";
+                            // 设置（主题/颜色）可能被恢复成另一套：配色不同就整页重建，避免界面还是旧主题
+                            Theme.apply(this);
+                            if (uiDark != Theme.dark) { recreate(); return; }
+                            reload();
+                            rebuildChips();
+                        });
+                d.accent(String.valueOf(fNum[0]));
+                d.accent(String.valueOf(fNum[1]));
+                d.show();
             });
         }).start();
     }

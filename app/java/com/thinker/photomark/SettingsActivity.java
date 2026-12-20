@@ -777,13 +777,15 @@ public class SettingsActivity extends Activity {
                 if (tmp.exists()) tmp.delete();
                 if (fok && r != null) {
                     // 恢复完要停在页面上给个明确回执，再回首页
-                    PmDialog.alert(this, "恢复完成",
+                    PmDialog d = PmDialog.alert(this, "恢复完成",
                             "照片　" + r[0] + " 张\n分组　" + r[1] + " 个\n"
                                     + "设置　" + (r.length > 2 && r[2] > 0 ? "已一并恢复" : "旧备份不含设置"))
                             .centerText()
                             .okOnly()
-                            .ok("好", this::finish)
-                            .show();
+                            .ok("好", this::finish);
+                    d.accent(String.valueOf(r[0]));
+                    d.accent(String.valueOf(r[1]));
+                    d.show();
                 } else {
                     PmToast.show(this, msg, Toast.LENGTH_LONG);
                     loadBackups();

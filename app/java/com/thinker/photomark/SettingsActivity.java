@@ -443,7 +443,8 @@ public class SettingsActivity extends Activity {
         AutoBackup.list(this, items -> {
             if (items == null) {
                 backupBox.removeAllViews();
-                addHint("未连接或读取失败：先在 WebDAV 里填好并测试连接");
+                String e = WebDav.lastError;
+                addHint("读取失败：" + (e == null || e.isEmpty() ? "未连接或地址为空" : e));
                 return;
             }
             if (!items.isEmpty()) { renderList(items, base, null); return; }
@@ -451,13 +452,13 @@ public class SettingsActivity extends Activity {
             String parent = WebDav.parentUrl(base);
             if (parent == null || parent.equals(base)) {
                 backupBox.removeAllViews();
-                addHint("服务器上还没有备份文件");
+                addHint("服务器上还没有备份文件（目录：" + shortUrl(base) + "）");
                 return;
             }
             AutoBackup.listUrl(this, parent, items2 -> {
                 backupBox.removeAllViews();
                 if (items2 == null || items2.isEmpty()) {
-                    addHint("服务器上还没有备份文件");
+                    addHint("服务器上还没有备份文件（" + shortUrl(base) + "，上级 " + shortUrl(parent) + " 也是空的）");
                     return;
                 }
                 renderList(items2, parent, "备份目录里还没有文件，以下是上级目录里的 " + items2.size() + " 份");
@@ -570,6 +571,11 @@ public class SettingsActivity extends Activity {
             String t = s2.replace("T", " ").replace("Z", "");
             return t.length() >= 16 ? t.substring(5, 16) : t;
         } catch (Exception e) { return ""; }
+    }
+
+    private String shortUrl(String u) {
+        if (u == null) return "";
+        return u.replaceFirst("(?i)^https?://", "").replaceAll("/+$", "");
     }
 
     private void addHint(String s) {

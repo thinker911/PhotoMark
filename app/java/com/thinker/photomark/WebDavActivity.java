@@ -135,7 +135,11 @@ public class WebDavActivity extends Activity {
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(48), 1);
         dlp.leftMargin = dp(10);
         done.setLayoutParams(dlp);
-        done.setOnClickListener(v -> finish());
+        done.setOnClickListener(v -> {
+            // 配置改过就别再挂着上一次的失败提示
+            sp.edit().remove("dav_fail_msg").apply();
+            finish();
+        });
         bar.addView(cancel);
         bar.addView(done);
         root.addView(bar);

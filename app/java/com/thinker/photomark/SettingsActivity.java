@@ -36,6 +36,7 @@ public class SettingsActivity extends Activity {
     private TextView upStatus;
     private String listBase = null;
     private long lastDavLoad = 0;
+    private String lastCfg = "";
     private boolean firstResume = true;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final List<WebDav.Item> allBackups = new java.util.ArrayList<>();
@@ -203,7 +204,7 @@ public class SettingsActivity extends Activity {
         LinearLayout c2 = PmUi.card(this);
         c2.addView(PmUi.title(this, "自动备份"));
 
-        LinearLayout davRow = PmUi.row(this, "备份服务器", "", true);
+        LinearLayout davRow = PmUi.row(this, "服务器", "", true);
         LinearLayout.LayoutParams drLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         drLp.topMargin = dp(14);
@@ -386,7 +387,13 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applyDavStatus();
         refreshUpStatus();
+        String cfg = Remote.typeName(this) + "|" + Remote.dirUrl(this);
+        if (!cfg.equals(lastCfg)) {
+            lastCfg = cfg;
+            loadBackups();
+        }
         if (sp.getBoolean("dav_uploading", false)) {
             ui.removeCallbacks(statusTick);
             ui.postDelayed(statusTick, 500);
@@ -414,7 +421,7 @@ public class SettingsActivity extends Activity {
     private void refreshUpStatus() {
         if (upStatus == null) return;
         boolean up = sp.getBoolean("dav_uploading", false);
-        String fail = sp.getString("dav_fail_msg", "");
+        String fail = Remote.dirUrl(this).isEmpty() ? "" : sp.getString("dav_fail_msg", "");
         if (up) {
             upStatus.setVisibility(View.VISIBLE);
             upStatus.setText("最新备份正在上传中……");
@@ -431,6 +438,7 @@ public class SettingsActivity extends Activity {
 
     private void loadBackups() {
         lastDavLoad = System.currentTimeMillis();
+        lastCfg = Remote.typeName(this) + "|" + Remote.dirUrl(this);
         backupBox.removeAllViews();
         TextView loading = new TextView(this);
         loading.setText("读取中…");

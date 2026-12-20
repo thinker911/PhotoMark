@@ -257,7 +257,7 @@ public class SettingsActivity extends Activity {
         titleTv.setIncludeFontPadding(false);
         titleRow.addView(titleTv);
         TextView tip = new TextView(this);
-        tip.setText("（点击恢复图标即可恢复备份）");
+        tip.setText("点击恢复图标即可恢复备份");
         tip.setTextSize(11);
         tip.setTextColor(Theme.TEXT2);
         tip.setIncludeFontPadding(false);

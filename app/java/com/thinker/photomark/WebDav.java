@@ -493,6 +493,13 @@ public class WebDav {
         }
     }
 
+    /** 上级目录地址（根目录返回 null） */
+    public static String parentUrl(String url) {
+        String base = normalize(url);
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        return parentOf(base);
+    }
+
     // ───────────────────────── 写探测
 
     /** 单次写探测；返回 null 成功，否则错误描述 */

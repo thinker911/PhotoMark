@@ -33,6 +33,11 @@ public class SettingsActivity extends Activity {
     private SharedPreferences sp;
     private TextView hint, tierHigh, tierMid, tierLow, davStatus;
     private LinearLayout backupBox;
+    private TextView upStatus;
+    private String listBase = null;
+    private long lastDavLoad = 0;
+    private boolean firstResume = true;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final List<WebDav.Item> allBackups = new java.util.ArrayList<>();
 
     private int dp(float v) { return PmUi.dp(this, v); }
@@ -245,6 +250,11 @@ public class SettingsActivity extends Activity {
         // ── 最近备份
         LinearLayout c3 = PmUi.card(this);
         c3.addView(PmUi.title(this, "最近备份"));
+        upStatus = new TextView(this);
+        upStatus.setTextSize(12);
+        upStatus.setPadding(0, dp(4), 0, 0);
+        upStatus.setVisibility(View.GONE);
+        c3.addView(upStatus);
         backupBox = new LinearLayout(this);
         backupBox.setOrientation(LinearLayout.VERTICAL);
         backupBox.setPadding(0, dp(6), 0, 0);
@@ -364,14 +374,64 @@ public class SettingsActivity extends Activity {
     }
 
     private void backupNow() {
-        PmToast.show(this, "正在打包上传…");
+        PmToast.show(this, "正在上传…");
         AutoBackup.run(this, (ok, msg) -> {
-            PmToast.show(this, msg, Toast.LENGTH_LONG);
+            refreshUpStatus();
+            PmToast.show(this, ok ? "备份成功" : ("备份失败：" + msg), Toast.LENGTH_LONG);
             if (ok) loadBackups();
         });
+        ui.removeCallbacks(statusTick);
+        ui.postDelayed(statusTick, 300);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshUpStatus();
+        if (sp.getBoolean("dav_uploading", false)) {
+            ui.removeCallbacks(statusTick);
+            ui.postDelayed(statusTick, 500);
+        }
+        if (firstResume) { firstResume = false; return; }
+        // 1 分钟内刚读过就不重复打服务器
+        if (System.currentTimeMillis() - lastDavLoad > 60000) loadBackups();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(statusTick);
+    }
+
+    private final Runnable statusTick = new Runnable() {
+        @Override
+        public void run() {
+            refreshUpStatus();
+            if (!isFinishing() && sp.getBoolean("dav_uploading", false)) ui.postDelayed(this, 1000);
+        }
+    };
+
+    /** 标题下方那行：上传中 / 备份失败 / 不显示 */
+    private void refreshUpStatus() {
+        if (upStatus == null) return;
+        boolean up = sp.getBoolean("dav_uploading", false);
+        String fail = sp.getString("dav_fail_msg", "");
+        if (up) {
+            upStatus.setVisibility(View.VISIBLE);
+            upStatus.setText("最新备份正在上传中……");
+            upStatus.setTextColor(Theme.ACCENT);
+        } else if (fail != null && !fail.isEmpty()) {
+            String f = fail.length() > 60 ? fail.substring(0, 60) + "…" : fail;
+            upStatus.setVisibility(View.VISIBLE);
+            upStatus.setText("备份失败：" + f);
+            upStatus.setTextColor(Theme.DANGER);
+        } else {
+            upStatus.setVisibility(View.GONE);
+        }
     }
 
     private void loadBackups() {
+        lastDavLoad = System.currentTimeMillis();
         backupBox.removeAllViews();
         TextView loading = new TextView(this);
         loading.setText("读取中…");
@@ -380,27 +440,60 @@ public class SettingsActivity extends Activity {
         loading.setPadding(0, dp(6), 0, dp(4));
         backupBox.addView(loading);
 
+        final String base = AutoBackup.base(sp);
         AutoBackup.list(this, items -> {
-            backupBox.removeAllViews();
-            if (items == null) { addHint("未连接或读取失败：先在 WebDAV 里填好并测试连接"); return; }
-            if (items.isEmpty()) { addHint("服务器上还没有备份文件"); return; }
-            allBackups.clear();
-            allBackups.addAll(items);
-            int n = Math.min(10, items.size());
-            for (int i = 0; i < n; i++) {
-                backupBox.addView(backupRow(items.get(i)));
-                if (i < n - 1) backupBox.addView(PmUi.divider(this));
+            if (items == null) {
+                backupBox.removeAllViews();
+                addHint("未连接或读取失败：先在 WebDAV 里填好并测试连接");
+                return;
             }
-            if (items.size() > 10) {
-                TextView more = new TextView(this);
-                more.setText("共 " + items.size() + " 份，点击下载");
-                more.setTextColor(Theme.ACCENT);
-                more.setTextSize(12);
-                more.setGravity(Gravity.CENTER);
-                more.setPadding(0, dp(12), 0, dp(2));
-                backupBox.addView(more);
+            if (!items.isEmpty()) { renderList(items, base, null); return; }
+            // 备份目录空：旧版本可能把文件传到了上级目录
+            String parent = WebDav.parentUrl(base);
+            if (parent == null || parent.equals(base)) {
+                backupBox.removeAllViews();
+                addHint("服务器上还没有备份文件");
+                return;
             }
+            AutoBackup.listUrl(this, parent, items2 -> {
+                backupBox.removeAllViews();
+                if (items2 == null || items2.isEmpty()) {
+                    addHint("服务器上还没有备份文件");
+                    return;
+                }
+                renderList(items2, parent, "备份目录里还没有文件，以下是上级目录里的 " + items2.size() + " 份");
+            });
         });
+    }
+
+    /** 先列 10 份，“共 N 份”点一下就地展开 */
+    private void renderList(List<WebDav.Item> items, String base, String note) {
+        listBase = base;
+        allBackups.clear();
+        allBackups.addAll(items);
+        backupBox.removeAllViews();
+        if (note != null) addHint(note);
+        final int n = Math.min(10, items.size());
+        for (int i = 0; i < n; i++) {
+            backupBox.addView(backupRow(items.get(i)));
+            if (i < n - 1) backupBox.addView(PmUi.divider(this));
+        }
+        if (items.size() > n) {
+            final TextView more = new TextView(this);
+            more.setText("共 " + items.size() + " 份，点击展开全部");
+            more.setTextColor(Theme.ACCENT);
+            more.setTextSize(12);
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(0, dp(12), 0, dp(2));
+            more.setOnClickListener(v -> {
+                backupBox.removeView(more);
+                for (int i = n; i < allBackups.size(); i++) {
+                    backupBox.addView(PmUi.divider(this));
+                    backupBox.addView(backupRow(allBackups.get(i)));
+                }
+            });
+            backupBox.addView(more);
+        }
     }
 
     private View backupRow(final WebDav.Item it) {
@@ -439,8 +532,22 @@ public class SettingsActivity extends Activity {
     /** WebDAV 返回的日期字符串压成 MM-dd HH:mm */
     private String shortDate(String raw) {
         try {
-            String s2 = raw.trim().replace("T", " ").replace("Z", "");
-            return s2.length() >= 16 ? s2.substring(5, 16) : s2;
+            String s2 = raw.trim();
+            String[] pats = {"EEE, dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd HH:mm:ss"};
+            for (String pat : pats) {
+                try {
+                    SimpleDateFormat in = new SimpleDateFormat(pat, Locale.US);
+                    in.setTimeZone(java.util.TimeZone.getTimeZone("GMT"));
+                    Date d = in.parse(s2);
+                    if (d != null) {
+                        SimpleDateFormat out = new SimpleDateFormat("MM-dd HH:mm", Locale.US);
+                        out.setTimeZone(java.util.TimeZone.getDefault());
+                        return out.format(d);
+                    }
+                } catch (Exception ignored) { }
+            }
+            String t = s2.replace("T", " ").replace("Z", "");
+            return t.length() >= 16 ? t.substring(5, 16) : t;
         } catch (Exception e) { return ""; }
     }
 
@@ -456,7 +563,7 @@ public class SettingsActivity extends Activity {
     /** 把服务器上的备份下载到手机 Download/PhotoMark */
     private void downloadItem(final WebDav.Item it) {
         PmToast.show(this, "开始下载…");
-        final String url = AutoBackup.base(sp);
+        final String url = listBase != null ? listBase : AutoBackup.base(sp);
         final String user = sp.getString("dav_user", "");
         final String pass = sp.getString("dav_pass", "");
         final File tmp = new File(getCacheDir(), "dl.pmbak");

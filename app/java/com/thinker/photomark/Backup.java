@@ -23,7 +23,8 @@ public class Backup {
     /** 不进备份：一次性标记、拍摄临时态、本机相机校准（WebDAV 地址/账号/密码随备份一起带走） */
     private static final String[] SKIP = {
             "pending_del", "pending_shoot_at", "cap_path",
-            "asked_all_files", "cam_rot2"
+            "asked_all_files", "cam_rot2",
+            "dav_uploading", "dav_fail_msg"
     };
 
     private static boolean skip(String k) {

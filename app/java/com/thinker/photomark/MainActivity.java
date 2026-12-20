@@ -105,7 +105,10 @@ public class MainActivity extends Activity {
         verifyFilesOnce();
         flushPendingDelete();
         grabShotIfAny();
-        ui.postDelayed(() -> AutoBackup.checkOnOpen(this, this::reload), 1200);
+        ui.postDelayed(() -> AutoBackup.checkOnOpen(this, (ok, msg) -> {
+            reload();
+            if (!ok) PmToast.show(this, "自动备份失败：" + msg, android.widget.Toast.LENGTH_LONG);
+        }), 1200);
         recoverCaptureIfAny();
         syncShotCard();
     }

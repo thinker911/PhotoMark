@@ -64,6 +64,7 @@ public class AutoBackup {
             return;
         }
         final File tmp = new File(c.getCacheDir(), "pmbak.tmp");
+        p.edit().putBoolean("dav_uploading", true).remove("dav_fail_msg").apply();
         new Thread(() -> {
             String name = "PhotoMark-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".pmbak";
             try {
@@ -71,12 +72,16 @@ public class AutoBackup {
                 String err = WebDav.put(url, user, pass, tmp, name);
                 final String note = "OK_PARENT".equals(err) ? "（填写的目录不可写，已传到上级目录）" : "";
                 if (err == null || "OK_PARENT".equals(err)) {
-                    p.edit().putLong("dav_last", System.currentTimeMillis()).apply();
+                    p.edit().putLong("dav_last", System.currentTimeMillis())
+                            .putBoolean("dav_uploading", false).remove("dav_fail_msg").apply();
                     new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(true, "已上传 " + name + note); });
                 } else {
+                    p.edit().putBoolean("dav_uploading", false).putString("dav_fail_msg", err).apply();
                     new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(false, err); });
                 }
             } catch (Exception e) {
+                p.edit().putBoolean("dav_uploading", false)
+                        .putString("dav_fail_msg", "打包失败：" + e.getMessage()).apply();
                 new android.os.Handler(c.getMainLooper()).post(() -> { if (cb != null) cb.done(false, "打包失败：" + e.getMessage()); });
             } finally {
                 if (tmp.exists()) tmp.delete();
@@ -90,15 +95,27 @@ public class AutoBackup {
         run(c, (ok, msg) -> { if (after != null) after.run(); });
     }
 
+    /** 到期自动备份，并把结果交给调用方（用于失败提示） */
+    public static void checkOnOpen(final Context c, final Callback cb) {
+        if (!due(c)) return;
+        run(c, cb);
+    }
+
     /** 最近备份列表（后台取，回调在主线程） */
     public interface ListCallback { void done(List<WebDav.Item> items); }
 
     public static void list(final Context c, final ListCallback cb) {
         final SharedPreferences p = sp(c);
-        final String url = base(p);
+        listUrl(c, base(p), cb);
+    }
+
+    /** 列指定目录（不一定是配置里的备份目录） */
+    public static void listUrl(final Context c, final String dir, final ListCallback cb) {
+        final SharedPreferences p = sp(c);
+        final String url = dir;
         final String user = p.getString("dav_user", "");
         final String pass = p.getString("dav_pass", "");
-        if (url.isEmpty()) { cb.done(null); return; }
+        if (url == null || url.isEmpty()) { cb.done(null); return; }
         new Thread(() -> {
             final List<WebDav.Item> items = WebDav.list(url, user, pass);
             new android.os.Handler(c.getMainLooper()).post(() -> cb.done(items));

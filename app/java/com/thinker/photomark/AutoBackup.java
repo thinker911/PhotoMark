@@ -47,11 +47,7 @@ public class AutoBackup {
         return System.currentTimeMillis() - last >= days * 24L * 60L * 60L * 1000L;
     }
 
-    /**
-     * 是否在「不心疼流量」的网络上：WiFi、有线，或系统标记为不计量的网络。
-     * 早先用 getActiveNetworkInfo().getType()==WIFI 判断，双卡 + VoWiFi / 强制门户 / 热点场景下
-     * 常把 WiFi 报成移动网络，导致明明连着 WiFi 也被跳过。
-     */
+    /** 只看有没有连上 WiFi：开关打开时，连了就放行，没连就跳过 */
     private static boolean onWifi(Context c) {
         try {
             ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -59,12 +55,7 @@ public class AutoBackup {
             if (android.os.Build.VERSION.SDK_INT >= 23) {
                 for (Network n : cm.getAllNetworks()) {
                     NetworkCapabilities nc = cm.getNetworkCapabilities(n);
-                    if (nc == null) continue;
-                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                            || nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
-                        return true;
-                    }
+                    if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
                 }
                 return false;
             }
@@ -83,7 +74,7 @@ public class AutoBackup {
         final String url = Remote.dirUrl(c);
         if (url.isEmpty()) { if (cb != null) cb.done(false, "请先在服务器配置里填好地址"); return; }
         if (p.getBoolean("wifi", true) && !onWifi(c)) {
-            if (cb != null) cb.done(false, "当前网络按流量计费，已跳过上传（可关掉「仅 WiFi」）");
+            if (cb != null) cb.done(false, "未连接 WiFi，已跳过上传");
             return;
         }
         final File tmp = new File(c.getCacheDir(), "pmbak.tmp");

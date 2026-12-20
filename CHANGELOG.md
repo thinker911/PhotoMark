@@ -1,3 +1,8 @@
+## v1.1.69
+
+- 修「连着 WiFi 仍说没连」的根因：清单里漏了 ACCESS_NETWORK_STATE 权限，查询网络直接抛 SecurityException，被兜底当成没连 WiFi
+- 「仅 WiFi」判断简化为只看有没有 WiFi 连接（不再看不计量/有线），没连就跳过并提示「未连接 WiFi，已跳过上传」
+
 ## v1.1.68
 
 - 修「连着 WiFi 却提示当前不是 WiFi，已跳过上传」：改用 NetworkCapabilities 逐个网络判断，认 WiFi、有线以及系统标记为不计量的网络；双卡 + VoWiFi、强制门户、热点这些场景不会再误判

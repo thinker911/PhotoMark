@@ -271,6 +271,8 @@ public class SettingsActivity extends Activity {
         countTv.setTextSize(11);
         countTv.setTextColor(Theme.ACCENT);
         countTv.setIncludeFontPadding(false);
+        countTv.setGravity(Gravity.END);                  // 靠右，位数变多往左长
+        countTv.setPadding(0, 0, dp(2), 0);               // 右边缘对齐下方垃圾桶图标的右边
         titleRow.addView(countTv);
         c3.addView(titleRow);
         upStatus = new TextView(this);

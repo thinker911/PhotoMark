@@ -263,10 +263,10 @@ public class WebDavActivity extends Activity {
             String user = sp.getString("dav_user", "");
             String pass = sp.getString("dav_pass", "");
             String dir = sp.getString("dav_dir", "PhotoMark");
-            davAddr.setText(url.isEmpty() ? "未设置" : url);
-            davUser.setText(user.isEmpty() ? "未设置" : user);
-            davPass.setText(pass.isEmpty() ? "未设置" : "••••••••");
-            davDir.setText(dir.isEmpty() ? "根目录" : dir);
+            fill(davAddr, url, "未设置");
+            fill(davUser, user, "未设置");
+            fill(davPass, pass, "未设置");
+            fill(davDir, dir, "根目录");
             if (url.isEmpty()) {
                 status.setText("● 未配置服务器地址");
                 status.setTextColor(Theme.HINT);
@@ -277,11 +277,11 @@ public class WebDavActivity extends Activity {
             String user = sp.getString("smb_user", "");
             String pass = sp.getString("smb_pass", "");
             String dir = sp.getString("smb_dir", "PhotoMark");
-            smbHost.setText(host.isEmpty() ? "未设置" : host);
-            smbShare.setText(share.isEmpty() ? "未设置" : share);
-            smbUser.setText(user.isEmpty() ? "来宾" : user);
-            smbPass.setText(pass.isEmpty() ? "未设置" : "••••••••");
-            smbDir.setText(dir.isEmpty() ? "分享根目录" : dir);
+            fill(smbHost, host, "未设置");
+            fill(smbShare, share, "未设置");
+            fill(smbUser, user, "来宾");
+            fill(smbPass, pass, "未设置");
+            fill(smbDir, dir, "分享根目录");
             if (host.isEmpty()) {
                 status.setText("● 未配置服务器地址");
                 status.setTextColor(Theme.HINT);
@@ -312,6 +312,13 @@ public class WebDavActivity extends Activity {
                 })
                 .cancel("取消", null);
         h[0].show();
+    }
+
+    /** 有值用主题色，占位说明用灰字 */
+    private void fill(TextView v, String value, String placeholder) {
+        boolean has = value != null && !value.trim().isEmpty();
+        v.setText(has ? (v == smbPass || v == davPass ? "••••••••" : value) : placeholder);
+        v.setTextColor(has ? Theme.ACCENT : Theme.TEXT2);
     }
 
     /** 卡片内的一行灰色说明 */

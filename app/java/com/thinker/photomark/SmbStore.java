@@ -79,7 +79,34 @@ public class SmbStore {
     private static String msg(Exception e) {
         String m = e.getMessage();
         if (m == null || m.isEmpty()) m = e.getClass().getSimpleName();
+        if (e.getCause() != null && e.getCause().getMessage() != null
+                && !m.contains(e.getCause().getMessage())) {
+            m = m + "：" + e.getCause().getMessage();
+        }
+        if (e instanceof jcifs.smb.SmbException) {
+            int st = ((jcifs.smb.SmbException) e).getNtStatus();
+            String hint = ntHint(st);
+            if (hint != null) return hint;
+            if (st != 0) return m + "（0x" + Integer.toHexString(st).toUpperCase(Locale.US) + "）";
+        }
         return m;
+    }
+
+    /** 把 NT 状态码翻成人话，否则用户只看到 Session setup failed */
+    private static String ntHint(int st) {
+        switch (st) {
+            case 0xC000006D: return "登录被拒：用户名或密码不对";
+            case 0xC000006A: return "登录被拒：密码不对";
+            case 0xC0000064: return "登录被拒：这个账号不存在";
+            case 0xC00000CC: return "共享文件夹不存在，检查名字是否写对";
+            case 0xC0000022: return "没有权限访问这个共享";
+            case 0xC00000DD: return "这个账号没有网络访问权限";
+            case 0xC000015B: return "NAS 不允许该账号用这种方式登录";
+            case 0xC00000A3: return "凭据被服务器拒绝，稍后重试";
+            case 0xC0000380: return "NAS 要求 SMB 加密，暂不支持";
+            case 0xC00000BB: return "NAS 不支持当前的 SMB 版本";
+            default: return null;
+        }
     }
 
     private static String rfc1123(long ms) {

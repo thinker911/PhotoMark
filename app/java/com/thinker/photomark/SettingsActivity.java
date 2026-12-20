@@ -36,7 +36,7 @@ public class SettingsActivity extends Activity {
     private ScrollView backupListScroll;
     private TextView countTv;
     private LinearLayout progBox;
-    private TextView progLabel, progPct;
+    private TextView progLabel, progPct, lastTv;
     private View progFill, progRest;
     private boolean listExpanded = false;
     private TextView upStatus;
@@ -278,6 +278,14 @@ public class SettingsActivity extends Activity {
         countTv.setPadding(0, 0, dp(2), 0);               // 右边缘对齐下方垃圾桶图标的右边
         titleRow.addView(countTv);
         c3.addView(titleRow);
+        // ── 最近一次备份成功的时间
+        lastTv = new TextView(this);
+        lastTv.setTextSize(12);
+        lastTv.setTextColor(Theme.TEXT2);
+        lastTv.setIncludeFontPadding(false);
+        lastTv.setPadding(0, dp(8), 0, 0);
+        c3.addView(lastTv);
+
         // ── 备份进度：打包中 → 上传中，只在这一行显示，不弹提示条
         progBox = new LinearLayout(this);
         progBox.setOrientation(LinearLayout.VERTICAL);
@@ -496,6 +504,20 @@ public class SettingsActivity extends Activity {
         }
     };
 
+    /** 上次备份成功的时间 */
+    private void refreshLastTime() {
+        if (lastTv == null) return;
+        long t = sp.getLong(AutoBackup.lastKey(this), sp.getLong("dav_last", 0));
+        if (t <= 0) {
+            lastTv.setText("还没有成功备份过");
+            lastTv.setTextColor(Theme.TEXT2);
+        } else {
+            lastTv.setText("上次成功备份　" + new java.text.SimpleDateFormat(
+                    "yyyy/MM/dd HH:mm", Locale.CHINA).format(new java.util.Date(t)));
+            lastTv.setTextColor(Theme.WARN);
+        }
+    }
+
     /** 备份进度行：打包中/上传中 + 百分比，跑完就收起来 */
     private void refreshProgress() {
         if (progBox == null) return;
@@ -516,6 +538,7 @@ public class SettingsActivity extends Activity {
     /** 标题下方那行：上传中 / 备份失败 / 不显示 */
     private void refreshUpStatus() {
         if (upStatus == null) return;
+        refreshLastTime();
         refreshProgress();
         boolean up = sp.getBoolean("dav_uploading", false);
         String fail = Remote.dirUrl(this).isEmpty() ? "" : sp.getString("dav_fail_msg", "");

@@ -31,7 +31,7 @@ public class AutoBackup {
     }
 
     /** 上次备份时间按服务器类型分开记，切换类型不会互相耽误 */
-    private static String lastKey(Context c) {
+    public static String lastKey(Context c) {
         return Remote.isSmb(c) ? "last_smb" : "last_dav";
     }
 

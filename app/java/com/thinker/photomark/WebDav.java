@@ -392,6 +392,23 @@ public class WebDav {
         }
     }
 
+    /** 流式上传体：按 256KB 一批写出去，比 OkHttp 默认 8K 拷贝少很多次系统调用 */
+    private static okhttp3.RequestBody fileBody(final File file) {
+        return new okhttp3.RequestBody() {
+            @Override public okhttp3.MediaType contentType() {
+                return okhttp3.MediaType.parse("application/octet-stream");
+            }
+            @Override public long contentLength() { return file.length(); }
+            @Override public void writeTo(okio.BufferedSink sink) throws java.io.IOException {
+                byte[] buf = new byte[256 * 1024];
+                try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                    int r;
+                    while ((r = in.read(buf)) > 0) sink.write(buf, 0, r);
+                }
+            }
+        };
+    }
+
     /** PUT 文件（流式，不占内存），内部处理 Digest 与重定向 */
     private static Resp sendFile(String target, String user, String pass, File file) throws Exception {
         String cur = target;
@@ -402,8 +419,7 @@ public class WebDav {
                     .url(cur)
                     .header("User-Agent", UA)
                     .header("Authorization", auth)
-                    .method("PUT", okhttp3.RequestBody.create(
-                            okhttp3.MediaType.parse("application/octet-stream"), file))
+                    .method("PUT", fileBody(file))
                     .build();
             okhttp3.Response r = http().newCall(req).execute();
             int code = r.code();

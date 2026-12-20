@@ -1,3 +1,10 @@
+## v1.1.70
+
+- 备份提速三处：打包改成不压缩直存（内容本来就是 jpg，deflate 几乎压不动，白耗 CPU）
+- SMB 上传：请求块放大到 1MB，并改为直写跳过内部 64K 缓冲
+- WebDAV 上传：改成 256KB 分批的流式 body，不再走 OkHttp 默认 8K 拷贝
+- 备份包体积可能比之前略大一点点（单位 MB 级别），换取打包与上传更快
+
 ## v1.1.69
 
 - 修「连着 WiFi 仍说没连」的根因：清单里漏了 ACCESS_NETWORK_STATE 权限，查询网络直接抛 SecurityException，被兜底当成没连 WiFi

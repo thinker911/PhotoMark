@@ -51,6 +51,8 @@ public class Backup {
         Store.init(ctx);
         File root = new File(ctx.getFilesDir(), "pm");
         try (ZipOutputStream zos = new ZipOutputStream(os)) {
+            // 内容是照片，deflate 基本压不动，直接存储能省掉大量 CPU
+            zos.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
             JSONObject mf = new JSONObject();
             mf.put("app", "PhotoMark");
             mf.put("version", 2);

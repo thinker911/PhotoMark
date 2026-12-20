@@ -94,6 +94,8 @@ public class SmbStore {
         p.setProperty("jcifs.smb.client.maxVersion", "SMB311");
         p.setProperty("jcifs.smb.client.responseTimeout", "20000");
         p.setProperty("jcifs.smb.client.soTimeout", "25000");
+        p.setProperty("jcifs.smb.client.maxRequestSize", "1048576");
+        p.setProperty("jcifs.smb.client.transactionBufSize", "1048576");
         p.setProperty("jcifs.netbios.cachePolicy", "60");
         BaseContext base = new BaseContext(new PropertyConfiguration(p));
         String u = user == null ? "" : user.trim();
@@ -222,11 +224,15 @@ public class SmbStore {
         SmbFile dir = new SmbFile(url + "/", c);
         if (!dir.exists()) dir.mkdirs();
         SmbFile target = new SmbFile(dir, remoteName);
-        try (OutputStream os = new SmbFileOutputStream(target);
+        try (SmbFileOutputStream os = new SmbFileOutputStream(target);
              FileInputStream in = new FileInputStream(file)) {
-            byte[] buf = new byte[64 * 1024];
+            byte[] buf = new byte[1024 * 1024];
             int r;
-            while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+            while ((r = in.read(buf)) > 0) {
+                // 直接下发，跳过内部 64K 缓冲的二次拷贝
+                try { os.writeDirect(buf, 0, r, 0); }
+                catch (Exception e) { os.write(buf, 0, r); }
+            }
         }
         return null;
     }

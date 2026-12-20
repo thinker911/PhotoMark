@@ -253,7 +253,6 @@ public class SettingsActivity extends Activity {
         // 标题与小字按基线对齐：小字底部贴着「最近备份」的底部
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setBaselineAligned(true);
-        titleRow.setBaselineAlignedChildIndex(0);
         TextView titleTv = PmUi.title(this, "最近备份");
         titleTv.setIncludeFontPadding(false);
         titleRow.addView(titleTv);

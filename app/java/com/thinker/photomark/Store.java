@@ -135,7 +135,7 @@ public class Store {
         p.id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         p.groupId = groupId == null ? "" : groupId;
         p.created = System.currentTimeMillis();
-        copy(src, p.file());
+        normalizeInto(src, p.file());
         List<Photo> all = photos();
         all.add(0, p);
         savePhotos(all);
@@ -280,6 +280,36 @@ public class Store {
     public static void write(File f, String s) throws IOException {
         try (OutputStream out = new FileOutputStream(f)) {
             out.write(s.getBytes("UTF-8"));
+        }
+    }
+
+    /** 入库统一规格：长边不超过 4096、质量 92（与「高」档一致）。已达标的小文件原样复制 */
+    public static void normalizeInto(File src, File dst) throws IOException {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(src.getAbsolutePath(), o);
+            int maxSide = Math.max(o.outWidth, o.outHeight);
+            if (maxSide <= 4096 && src.length() <= 4L * 1024 * 1024) {
+                copy(src, dst);
+                return;
+            }
+            Bitmap b = decodeSampled(src, 4096);       // 顺带按 EXIF 转正
+            if (b == null) { copy(src, dst); return; }
+            int m = Math.max(b.getWidth(), b.getHeight());
+            if (m > 4096) {
+                float k = 4096f / m;
+                Bitmap s2 = Bitmap.createScaledBitmap(b,
+                        Math.max(1, Math.round(b.getWidth() * k)),
+                        Math.max(1, Math.round(b.getHeight() * k)), true);
+                if (s2 != b) b = s2;
+            }
+            try (FileOutputStream fo = new FileOutputStream(dst)) {
+                b.compress(Bitmap.CompressFormat.JPEG, 92, fo);
+            }
+            if (dst.length() == 0) copy(src, dst);
+        } catch (Exception e) {
+            copy(src, dst);
         }
     }
 

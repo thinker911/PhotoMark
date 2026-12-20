@@ -358,7 +358,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void applyDavStatus() {
-        boolean ok = !Remote.dirUrl(this).isEmpty();
+        boolean ok = Remote.isSmb(this)
+                ? !sp.getString("smb_host", "").trim().isEmpty()
+                : !sp.getString("dav_url", "").trim().isEmpty();
         davStatus.setText(ok ? Remote.typeName(this) : "未配置");
         davStatus.setTextColor(ok ? Theme.ACCENT : Theme.TEXT2);
     }

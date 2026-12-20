@@ -33,6 +33,7 @@ public class SettingsActivity extends Activity {
     private SharedPreferences sp;
     private TextView hint, tierHigh, tierMid, tierLow, davStatus;
     private LinearLayout backupBox;
+    private ScrollView backupListScroll;
     private TextView upStatus;
     private String listBase = null;
     private long lastDavLoad = 0;
@@ -272,7 +273,12 @@ public class SettingsActivity extends Activity {
         backupBox = new LinearLayout(this);
         backupBox.setOrientation(LinearLayout.VERTICAL);
         backupBox.setPadding(0, dp(6), 0, 0);
-        c3.addView(backupBox);
+        backupListScroll = new ScrollView(this);
+        backupListScroll.setVerticalScrollBarEnabled(false);
+        backupListScroll.addView(backupBox, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        c3.addView(backupListScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(c3);
 
         // ── 存储占用（一行：左边名称，右边容量，主题色）
@@ -489,33 +495,27 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /** 先列最近 5 份，“共 N 份”点一下就地展开 */
+    /** 最多显示 8 条，再多就把这块变成可滚动区域 */
     private void renderList(List<WebDav.Item> items, String base, String note) {
         listBase = base;
         allBackups.clear();
         allBackups.addAll(items);
         backupBox.removeAllViews();
         if (note != null) addHint(note);
-        final int n = Math.min(5, items.size());
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < items.size(); i++) {
             backupBox.addView(backupRow(items.get(i)));
-            if (i < n - 1) backupBox.addView(thinDivider());
+            if (i < items.size() - 1) backupBox.addView(thinDivider());
         }
-        if (items.size() > n) {
-            final TextView more = new TextView(this);
-            more.setText("共 " + items.size() + " 份，点击展开全部");
-            more.setTextColor(Theme.ACCENT);
-            more.setTextSize(12);
-            more.setGravity(Gravity.CENTER);
-            more.setPadding(0, dp(12), 0, dp(2));
-            more.setOnClickListener(v -> {
-                backupBox.removeView(more);
-                for (int i = n; i < allBackups.size(); i++) {
-                    backupBox.addView(thinDivider());
-                    backupBox.addView(backupRow(allBackups.get(i)));
-                }
-            });
-            backupBox.addView(more);
+        // 一行约 42dp，分隔线约 17dp；8 行之外的用滚动
+        if (items.size() > 8) {
+            int h = 8 * dp(42) + 7 * dp(17);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, h);
+            backupListScroll.setLayoutParams(lp);
+        } else {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            backupListScroll.setLayoutParams(lp);
         }
     }
 
@@ -564,7 +564,7 @@ public class SettingsActivity extends Activity {
 
         // 中文没有西文的下伸部，按字形中心校正：图标上移半个 descent，视觉才和文字居中
         android.graphics.Paint.FontMetrics fm = n.getPaint().getFontMetrics();
-        final float lift = fm.descent * 0.5f;
+        final float lift = fm.descent * 0.5f - dp(1);
 
         ImageView rs = new ImageView(this);
         rs.setImageBitmap(Icons.make(this, Icons.RESTORE, Theme.WARN, dp(20)));

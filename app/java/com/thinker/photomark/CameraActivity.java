@@ -639,8 +639,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             } else if (mode == 1) {
                 moon(c, ox, oy, s, 1f, 0, 0);
             } else {
-                sun(c, ox, oy, s, 3.8f, 4.8f, 6.4f);
-                moon(c, ox, oy, s, 0.95f, 7.2f, -7.4f);
+                sun(c, ox, oy, s, 2.85f, 3.6f, 4.8f);
+                moon(c, ox, oy, s, 0.90f, 3.5f, -3.5f);
             }
         }
         @Override public void setAlpha(int a) { st.setAlpha(a); fl.setAlpha(a); }

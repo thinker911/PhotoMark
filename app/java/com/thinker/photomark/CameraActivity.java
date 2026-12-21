@@ -640,7 +640,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             grid(getBounds(), g);
             float ox = g[0], oy = g[1], s = g[2];
             if (mode == 0) {
-                sun(c, ox, oy, s, 4.6f, 6.2f, 8.3f);
+                sun(c, ox, oy, s, 4.6f, 6.7f, 7.7f);
             } else if (mode == 1) {
                 moon(c, ox, oy, s, 1f, 0, 0, true);
             } else {

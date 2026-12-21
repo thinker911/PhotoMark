@@ -73,7 +73,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private int flashMode = 0;   // 0=关 1=开 2=自动
-    private int sceneMode = 2;   // 0=白天 1=夜晚 2=自动
+    private int sceneMode = 0;   // 0=白天 1=夜晚
     private FrameLayout modePill;
     private android.widget.ImageView modeIcon;
     private int manualRot = 0;
@@ -214,12 +214,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         modePill.addView(modeIcon, mip);
         modePill.setContentDescription("拍照模式");
         modePill.setOnClickListener(v -> {
-            sceneMode = (sceneMode + 1) % 3;
+            sceneMode = sceneMode == 0 ? 1 : 0;
             getSharedPreferences("cam", MODE_PRIVATE).edit().putInt("mode", sceneMode).apply();
             modeIcon.setImageDrawable(new ModeDrawable(sceneMode, Theme.ACCENT));
             applySceneMode();
             PmToast.show(CameraActivity.this, sceneMode == 0 ? "拍照模式 白天"
-                    : (sceneMode == 1 ? "拍照模式 夜晚" : "拍照模式 自动"));
+                    : "拍照模式 夜晚");
         });
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -347,7 +347,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         android.content.SharedPreferences sp0 = getSharedPreferences("cam", MODE_PRIVATE);
         uiRotByBase[1] = sp0.getInt("ui1", 90);
         uiRotByBase[3] = sp0.getInt("ui3", 270);
-        sceneMode = sp0.getInt("mode", 2);
+        sceneMode = sp0.getInt("mode", 0);
+        if (sceneMode != 1) sceneMode = 0;   // 旧版自动档(2)及其它脏值回退白天
+        modeIcon.setImageDrawable(new ModeDrawable(sceneMode, Theme.ACCENT));
         setupOrientationSensor();
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -439,7 +441,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         } catch (Throwable ignored) { }
     }
 
-    /** 拍照模式：白天归中曝光，夜晚补一档提亮，自动交给相机测光不干预 */
+    /** 拍照模式：白天归中曝光，夜晚补一档提亮 */
     private void applySceneMode() {
         try {
             if (camera == null) return;
@@ -449,10 +451,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             int target;
             if (sceneMode == 1) {
                 target = Math.min(r.getUpper(), Math.max(r.getLower(), 1));
-            } else if (sceneMode == 0) {
-                target = 0;
             } else {
-                return;
+                target = 0;
             }
             camera.getCameraControl().setExposureCompensationIndex(target);
         } catch (Throwable ignored) { }
@@ -583,7 +583,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
-    /** 拍照模式图标：0 白天太阳 / 1 夜晚月牙+星 / 2 太阳打底 + 月牙压右上 */
+    /** 拍照模式图标：0 白天太阳 / 1 夜晚月牙+星 */
     static class ModeDrawable extends android.graphics.drawable.Drawable {
         private final int mode, color;
         private final android.graphics.Paint st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -641,14 +641,8 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             float ox = g[0], oy = g[1], s = g[2];
             if (mode == 0) {
                 sun(c, ox, oy, s, 4.6f, 7.3f, 8.0f);
-            } else if (mode == 1) {
-                moon(c, ox, oy, s, 1f, 0, 0, true);
             } else {
-                moon(c, ox, oy, s, 1f, 0, 0, false);
-                tp.setTextSize(4.4f * s);
-                android.graphics.Paint.FontMetrics fm = tp.getFontMetrics();
-                float ax = ox + 17.6f * s, ay = oy + 6.4f * s;
-                c.drawText("A", ax, ay - (fm.ascent + fm.descent) / 2f, tp);
+                moon(c, ox, oy, s, 1f, 0, 0, true);
             }
         }
         @Override public void setAlpha(int a) { st.setAlpha(a); fl.setAlpha(a); }

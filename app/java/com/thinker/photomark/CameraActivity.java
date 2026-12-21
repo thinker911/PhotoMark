@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.ScaleGestureDetector;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,8 +23,10 @@ import android.widget.TextView;
 
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
+import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
+import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.Preview;
 import androidx.camera.core.ZoomState;
 import androidx.camera.lifecycle.ProcessCameraProvider;
@@ -37,6 +40,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 内置相机（CameraX）：预览、拍照、方向、裁剪全部交给官方用例统一处理。
@@ -62,6 +66,10 @@ public class CameraActivity extends Activity implements LifecycleOwner {
     private Preview preview;
     private ImageCapture imageCapture;
     private Camera camera;
+
+    private View focusRing;
+    private float tapDownX, tapDownY;
+    private boolean tapPossible;
 
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private int flashMode = 0;   // 0=关 1=开 2=自动
@@ -323,7 +331,25 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 buildZoomChips();
             }
         });
-        previewView.setOnTouchListener((v, e) -> pinch.onTouchEvent(e));
+        previewView.setOnTouchListener((v, e) -> {
+            if (e.getPointerCount() == 1) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        tapDownX = e.getX(); tapDownY = e.getY(); tapPossible = true;
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        if (Math.hypot(e.getX() - tapDownX, e.getY() - tapDownY) > dp(12)) tapPossible = false;
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        if (tapPossible && !pinch.isInProgress()) focusAt(e.getX(), e.getY());
+                        tapPossible = false;
+                        break;
+                }
+            } else {
+                tapPossible = false;
+            }
+            return pinch.onTouchEvent(e);
+        });
 
         root.addOnLayoutChangeListener((v, l, t, r, bb, ol, ot, or, ob) -> layoutFrame());
     }
@@ -576,7 +602,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
             imageCapture = new ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setFlashMode(flashMode == 1 ? ImageCapture.FLASH_MODE_ON
                             : (flashMode == 2 ? ImageCapture.FLASH_MODE_AUTO : ImageCapture.FLASH_MODE_OFF))
                     .build();
@@ -606,6 +632,43 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         maxZoom = zs.getMaxZoomRatio();
         zoomRatio = Math.max(minZoom, Math.min(maxZoom, zs.getZoomRatio()));
         buildZoomChips();
+    }
+
+    /** 点按取景框：对该点对焦 + 测光，3 秒后回到连续对焦 */
+    private void focusAt(float sx, float sy) {
+        if (camera == null || previewView == null) return;
+        try {
+            MeteringPoint mp = previewView.getMeteringPointFactory().createPoint(sx, sy);
+            camera.getCameraControl().startFocusAndMetering(
+                    new FocusMeteringAction.Builder(mp,
+                            FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE)
+                            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                            .build());
+            showFocusRing(sx, sy);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void showFocusRing(float x, float y) {
+        if (previewView == null) return;
+        if (focusRing == null) {
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(0x00000000);
+            g.setStroke(Math.max(1, dp(2)), Theme.ACCENT);
+            focusRing = new View(this);
+            focusRing.setBackground(g);
+            previewView.addView(focusRing, new FrameLayout.LayoutParams(dp(64), dp(64)));
+        }
+        focusRing.animate().cancel();
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) focusRing.getLayoutParams();
+        lp.leftMargin = (int) (x - dp(32));
+        lp.topMargin = (int) (y - dp(32));
+        focusRing.setLayoutParams(lp);
+        focusRing.setAlpha(1f);
+        focusRing.setVisibility(View.VISIBLE);
+        focusRing.animate().alpha(0f).setStartDelay(600).setDuration(300)
+                .withEndAction(() -> focusRing.setVisibility(View.GONE)).start();
     }
 
     /** 0.75 只有设备真能拍到更广时才出现 */

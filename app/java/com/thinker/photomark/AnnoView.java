@@ -103,10 +103,24 @@ public class AnnoView extends View {
         invalidate();
     }
 
+    private boolean fitted = false;   // 旧工程进入时是否已按照片边界回收过
+
     public void setAnnos(List<Anno> list) {
         annos.clear();
         if (list != null) annos.addAll(list);
+        fitted = false;
         invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (bmp != null && w > 0 && h > 0 && !fitted) {
+            RectF r = imgRect();
+            for (Anno a : annos) clampAnno(a, r);
+            fitted = true;
+            invalidate();
+        }
     }
 
     public void pushUndo() {
@@ -283,6 +297,62 @@ public class AnnoView extends View {
         return hi < lo ? (lo + hi) / 2f : Math.max(lo, Math.min(hi, v));
     }
 
+    /** 四周 4dp 内边距：把标注整体/端点/箭头尖/画笔轨迹收回照片矩形内 */
+    private void clampAnno(Anno a, RectF r) {
+        if (bmp == null || r == null || r.width() <= 0 || r.height() <= 0) return;
+        float w = r.width(), h = r.height();
+        float mx = dpx(4f), my = dpx(4f);
+        float lx = mx / w, ly = my / h, rx = 1f - mx / w, ry = 1f - my / h;
+
+        if (a.tipX >= 0) {
+            a.tipX = clamp(a.tipX, lx, rx);
+            a.tipY = clamp(a.tipY, ly, ry);
+        }
+        if (a.path != null) {
+            for (PointF p : a.path) {
+                p.x = clamp(p.x, lx, rx);
+                p.y = clamp(p.y, ly, ry);
+            }
+        }
+
+        if (a.type == Anno.TEXT) {
+            RectF b = a.textRect(w, h);
+            float dx = 0, dy = 0;
+            if (b.left < mx) dx = mx - b.left;
+            else if (b.right > w - mx) dx = w - mx - b.right;
+            if (b.top < my) dy = my - b.top;
+            else if (b.bottom > h - my) dy = h - my - b.bottom;
+            a.x1 += dx / w;
+            a.y1 += dy / h;
+            b = a.textRect(w, h);
+            a.x1 = clamp(a.x1, (b.width() / 2f + mx) / w, 1f - (b.width() / 2f + mx) / w);
+            a.y1 = clamp(a.y1, (b.height() / 2f + my) / h, 1f - (b.height() / 2f + my) / h);
+            return;
+        }
+
+        RectF b = a.bounds(w, h);
+        float dx = 0, dy = 0;
+        if (b.left < mx) dx = mx - b.left;
+        else if (b.right > w - mx) dx = w - mx - b.right;
+        if (b.top < my) dy = my - b.top;
+        else if (b.bottom > h - my) dy = h - my - b.bottom;
+        if (dx != 0 || dy != 0) a.move(dx / w, dy / h);
+
+        a.x1 = clamp(a.x1, lx, rx);
+        a.y1 = clamp(a.y1, ly, ry);
+        a.x2 = clamp(a.x2, lx, rx);
+        a.y2 = clamp(a.y2, ly, ry);
+
+        if (a.path != null && !a.path.isEmpty()) {
+            a.x1 = a.x2 = a.path.get(0).x;
+            a.y1 = a.y2 = a.path.get(0).y;
+            for (PointF p : a.path) {
+                a.x1 = Math.min(a.x1, p.x); a.x2 = Math.max(a.x2, p.x);
+                a.y1 = Math.min(a.y1, p.y); a.y2 = Math.max(a.y2, p.y);
+            }
+        }
+    }
+
     /** 基准坐标（未缩放的视图坐标）→ 屏幕坐标 */
     private float scrX(float bx) {
         float cx = getWidth() / 2f;
@@ -455,6 +525,7 @@ public class AnnoView extends View {
                         selected.setSizeTo(handleX2 + (x - downRawX) / rr.width(),
                                 handleY2 + (ty - downRawY) / rr.height());
                     }
+                    clampAnno(selected, rr);
                     invalidate();
                     return true;
                 }
@@ -466,6 +537,7 @@ public class AnnoView extends View {
                         float dyLift = (want - appliedLift) / rr0.height();
                         appliedLift = want;
                         selected.move(nx(x) - lastX, ny(y) - lastY - dyLift);
+                        clampAnno(selected, rr0);
                         lastX = nx(x); lastY = ny(y);
                     }
                     invalidate();
@@ -558,6 +630,7 @@ public class AnnoView extends View {
                             l += 1;
                         }
                         if (l < 2f) { invalidate(); return true; }
+                        clampAnno(created, r);
                         pushUndo();
                         annos.add(created);
                         if (listener != null) listener.onChanged();
@@ -570,6 +643,7 @@ public class AnnoView extends View {
                         invalidate();
                         return true;
                     }
+                    clampAnno(active, r);
                     pushUndo();
                     annos.add(active);
                     active = null;
@@ -686,6 +760,7 @@ public class AnnoView extends View {
             float dx = Math.abs(created.x2 - created.x1), dy = Math.abs(created.y2 - created.y1);
             if (dx < 0.008f && dy < 0.008f) return;
         }
+        clampAnno(created, imgRect());
         pushUndo();
         annos.add(created);
         if (listener != null) listener.onChanged();

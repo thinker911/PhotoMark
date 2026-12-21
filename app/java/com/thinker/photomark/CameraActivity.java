@@ -613,14 +613,20 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             c.translate(ox + 12 * s + dx * s, oy + 12 * s + dy * s);
             c.scale(scale, scale);
             c.translate(-12 * s, -12 * s);
-            st.setStrokeWidth(4.0f * s);
-            android.graphics.RectF b = new android.graphics.RectF(
-                    ox + 5.5f * s, oy + 5.5f * s, ox + 18.5f * s, oy + 18.5f * s);
-            c.drawArc(b, 70, 220, false, st);
-            float sx = ox + 17.0f * s, sy = oy + 7.0f * s;
+            int sz = Math.max(1, (int) (24 * s));
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas bc = new android.graphics.Canvas(bmp);
+            bc.drawCircle(12 * s, 12 * s, 6.5f * s, fl);
+            android.graphics.Paint cl = new android.graphics.Paint();
+            cl.setXfermode(new android.graphics.PorterDuffXfermode(
+                    android.graphics.PorterDuff.Mode.CLEAR));
+            bc.drawCircle(15.6f * s, 11.0f * s, 4.8f * s, cl);
+            c.drawBitmap(bmp, ox, oy, null);
+            float sx = ox + 17.2f * s, sy = oy + 6.8f * s;
             st.setStrokeWidth(1.3f * s);
-            c.drawLine(sx, sy - 1.7f * s, sx, sy + 1.7f * s, st);
-            c.drawLine(sx - 1.7f * s, sy, sx + 1.7f * s, sy, st);
+            c.drawLine(sx, sy - 1.6f * s, sx, sy + 1.6f * s, st);
+            c.drawLine(sx - 1.6f * s, sy, sx + 1.6f * s, sy, st);
             c.restore();
         }
         @Override public void draw(android.graphics.Canvas c) {

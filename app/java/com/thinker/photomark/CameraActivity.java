@@ -596,14 +596,15 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             st.setStrokeCap(android.graphics.Paint.Cap.ROUND);
             fl.setStrokeCap(android.graphics.Paint.Cap.ROUND);
         }
-        private void sun(android.graphics.Canvas c, float ox, float oy, float s) {
+        private void sun(android.graphics.Canvas c, float ox, float oy, float s,
+                          float body, float r0, float r1) {
             st.setStrokeWidth(1.7f * s);
-            c.drawCircle(ox + 12 * s, oy + 12 * s, 4.6f * s, st);
+            c.drawCircle(ox + 12 * s, oy + 12 * s, body * s, st);
             for (int i = 0; i < 8; i++) {
                 double a = Math.toRadians(i * 45);
                 float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
-                float x1 = ox + (12 + 5.7f * ca) * s, y1 = oy + (12 + 5.7f * sa) * s;
-                float x2 = ox + (12 + 8.3f * ca) * s, y2 = oy + (12 + 8.3f * sa) * s;
+                float x1 = ox + (12 + r0 * ca) * s, y1 = oy + (12 + r0 * sa) * s;
+                float x2 = ox + (12 + r1 * ca) * s, y2 = oy + (12 + r1 * sa) * s;
                 c.drawLine(x1, y1, x2, y2, st);
             }
         }
@@ -634,12 +635,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             grid(getBounds(), g);
             float ox = g[0], oy = g[1], s = g[2];
             if (mode == 0) {
-                sun(c, ox, oy, s);
+                sun(c, ox, oy, s, 4.6f, 5.7f, 8.3f);
             } else if (mode == 1) {
                 moon(c, ox, oy, s, 1f, 0, 0);
             } else {
-                sun(c, ox, oy, s);
-                moon(c, ox, oy, s, 0.62f, 6.3f, -6.3f);
+                sun(c, ox, oy, s, 3.8f, 4.8f, 6.4f);
+                moon(c, ox, oy, s, 0.95f, 2.6f, -2.8f);
             }
         }
         @Override public void setAlpha(int a) { st.setAlpha(a); fl.setAlpha(a); }

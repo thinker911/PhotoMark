@@ -73,6 +73,9 @@ public class CameraActivity extends Activity implements LifecycleOwner {
 
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private int flashMode = 0;   // 0=关 1=开 2=自动
+    private int sceneMode = 2;   // 0=白天 1=夜晚 2=自动
+    private FrameLayout modePill;
+    private android.widget.ImageView modeIcon;
     private int manualRot = 0;
     private final int[] uiRotByBase = {0, 90, 180, 90};   // 按 devRotation 记住各方向文字角度
     // 手机实际朝向（由重力传感器得出 0/1/2/3，等价 Surface.ROTATION_*）
@@ -198,6 +201,33 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         View sp = new View(this);
         top.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
 
+        final FrameLayout modePill = new FrameLayout(this);
+        GradientDrawable mbg = new GradientDrawable();
+        mbg.setColor(0x66000000);
+        mbg.setCornerRadius(dp(14));
+        modePill.setBackground(mbg);
+        modePill.setPadding(dp(11), dp(8), dp(11), dp(8));
+        modeIcon = new android.widget.ImageView(this);
+        modeIcon.setImageDrawable(new ModeDrawable(sceneMode, Theme.ACCENT));
+        FrameLayout.LayoutParams mip = new FrameLayout.LayoutParams(dp(21), dp(21));
+        mip.gravity = Gravity.CENTER;
+        modePill.addView(modeIcon, mip);
+        modePill.setContentDescription("拍照模式");
+        modePill.setOnClickListener(v -> {
+            sceneMode = (sceneMode + 1) % 3;
+            getSharedPreferences("cam", MODE_PRIVATE).edit().putInt("mode", sceneMode).apply();
+            modeIcon.setImageDrawable(new ModeDrawable(sceneMode, Theme.ACCENT));
+            applySceneMode();
+            PmToast.show(CameraActivity.this, sceneMode == 0 ? "拍照模式 白天"
+                    : (sceneMode == 1 ? "拍照模式 夜晚" : "拍照模式 自动"));
+        });
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mlp.rightMargin = dp(8);
+        top.addView(modePill, mlp);
+        this.modePill = modePill;
+        spin(modePill);
+
         final FrameLayout flashPill = new FrameLayout(this);
         GradientDrawable fbg = new GradientDrawable();
         fbg.setColor(0x66000000);
@@ -317,6 +347,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         android.content.SharedPreferences sp0 = getSharedPreferences("cam", MODE_PRIVATE);
         uiRotByBase[1] = sp0.getInt("ui1", 90);
         uiRotByBase[3] = sp0.getInt("ui3", 270);
+        sceneMode = sp0.getInt("mode", 2);
         setupOrientationSensor();
 
         pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -405,6 +436,25 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                 imageCapture.setFlashMode(flashMode == 1 ? ImageCapture.FLASH_MODE_ON
                         : (flashMode == 2 ? ImageCapture.FLASH_MODE_AUTO : ImageCapture.FLASH_MODE_OFF));
             }
+        } catch (Throwable ignored) { }
+    }
+
+    /** 拍照模式：白天归中曝光，夜晚补一档提亮，自动交给相机测光不干预 */
+    private void applySceneMode() {
+        try {
+            if (camera == null) return;
+            androidx.camera.core.ExposureState es = camera.getCameraInfo().getExposureState();
+            if (es == null || !es.isExposureCompensationSupported()) return;
+            android.util.Range<Integer> r = es.getExposureCompensationRange();
+            int target;
+            if (sceneMode == 1) {
+                target = Math.min(r.getUpper(), Math.max(r.getLower(), 1));
+            } else if (sceneMode == 0) {
+                target = 0;
+            } else {
+                return;
+            }
+            camera.getCameraControl().setExposureCompensationIndex(target);
         } catch (Throwable ignored) { }
     }
 
@@ -533,6 +583,64 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
+    /** 拍照模式图标：0 白天太阳 / 1 夜晚月牙+星 / 2 太阳打底 + 月牙压右上 */
+    static class ModeDrawable extends android.graphics.drawable.Drawable {
+        private final int mode, color;
+        private final android.graphics.Paint st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint fl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        ModeDrawable(int mode, int color) {
+            this.mode = mode; this.color = color;
+            st.setStyle(android.graphics.Paint.Style.STROKE);
+            fl.setStyle(android.graphics.Paint.Style.FILL);
+            st.setColor(color); fl.setColor(color);
+            st.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            fl.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        }
+        private void sun(android.graphics.Canvas c, float ox, float oy, float s) {
+            st.setStrokeWidth(1.7f * s);
+            c.drawCircle(ox + 12 * s, oy + 12 * s, 4.6f * s, st);
+            for (int i = 0; i < 8; i++) {
+                double a = Math.toRadians(i * 45);
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+                float x1 = ox + (12 + 5.7f * ca) * s, y1 = oy + (12 + 5.7f * sa) * s;
+                float x2 = ox + (12 + 8.3f * ca) * s, y2 = oy + (12 + 8.3f * sa) * s;
+                c.drawLine(x1, y1, x2, y2, st);
+            }
+        }
+        private void moon(android.graphics.Canvas c, float ox, float oy, float s,
+                          float scale, float dx, float dy) {
+            c.save();
+            c.translate(ox + 12 * s + dx * s, oy + 12 * s + dy * s);
+            c.scale(scale, scale);
+            c.translate(-12 * s, -12 * s);
+            st.setStrokeWidth(4.0f * s);
+            android.graphics.RectF b = new android.graphics.RectF(
+                    ox + 5.5f * s, oy + 5.5f * s, ox + 18.5f * s, oy + 18.5f * s);
+            c.drawArc(b, 70, 220, false, st);
+            float sx = ox + 17.0f * s, sy = oy + 7.0f * s;
+            st.setStrokeWidth(1.3f * s);
+            c.drawLine(sx, sy - 1.7f * s, sx, sy + 1.7f * s, st);
+            c.drawLine(sx - 1.7f * s, sy, sx + 1.7f * s, sy, st);
+            c.restore();
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            float[] g = new float[3];
+            grid(getBounds(), g);
+            float ox = g[0], oy = g[1], s = g[2];
+            if (mode == 0) {
+                sun(c, ox, oy, s);
+            } else if (mode == 1) {
+                moon(c, ox, oy, s, 1f, 0, 0);
+            } else {
+                sun(c, ox, oy, s);
+                moon(c, ox, oy, s, 0.62f, 6.3f, -6.3f);
+            }
+        }
+        @Override public void setAlpha(int a) { st.setAlpha(a); fl.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { st.setColorFilter(cf); fl.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private TextView pill(String text, int color, int bgColor) {
         TextView t = new TextView(this);
         t.setText(text);
@@ -619,6 +727,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             applyPreviewRotation();
 
             camera.getCameraInfo().getZoomState().observe(this, this::onZoomState);
+            applySceneMode();
             buildZoomChips();
         } catch (Throwable e) {
             bound = false;

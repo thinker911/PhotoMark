@@ -588,13 +588,16 @@ public class CameraActivity extends Activity implements LifecycleOwner {
         private final int mode, color;
         private final android.graphics.Paint st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Paint fl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint tp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         ModeDrawable(int mode, int color) {
             this.mode = mode; this.color = color;
             st.setStyle(android.graphics.Paint.Style.STROKE);
             fl.setStyle(android.graphics.Paint.Style.FILL);
-            st.setColor(color); fl.setColor(color);
+            st.setColor(color); fl.setColor(color); tp.setColor(color);
             st.setStrokeCap(android.graphics.Paint.Cap.ROUND);
             fl.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            tp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            tp.setTextAlign(android.graphics.Paint.Align.CENTER);
         }
         private void sun(android.graphics.Canvas c, float ox, float oy, float s,
                           float body, float r0, float r1) {
@@ -609,7 +612,7 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             }
         }
         private void moon(android.graphics.Canvas c, float ox, float oy, float s,
-                          float scale, float dx, float dy) {
+                          float scale, float dx, float dy, boolean star) {
             c.save();
             c.translate(ox + 12 * s + dx * s, oy + 12 * s + dy * s);
             c.scale(scale, scale);
@@ -624,10 +627,12 @@ public class CameraActivity extends Activity implements LifecycleOwner {
                     android.graphics.PorterDuff.Mode.CLEAR));
             bc.drawCircle(15.6f * s, 11.0f * s, 4.8f * s, cl);
             c.drawBitmap(bmp, ox, oy, null);
-            float sx = ox + 17.2f * s, sy = oy + 6.8f * s;
-            st.setStrokeWidth(1.3f * s);
-            c.drawLine(sx, sy - 1.6f * s, sx, sy + 1.6f * s, st);
-            c.drawLine(sx - 1.6f * s, sy, sx + 1.6f * s, sy, st);
+            if (star) {
+                float sx = ox + 17.2f * s, sy = oy + 6.8f * s;
+                st.setStrokeWidth(1.3f * s);
+                c.drawLine(sx, sy - 1.6f * s, sx, sy + 1.6f * s, st);
+                c.drawLine(sx - 1.6f * s, sy, sx + 1.6f * s, sy, st);
+            }
             c.restore();
         }
         @Override public void draw(android.graphics.Canvas c) {
@@ -637,10 +642,13 @@ public class CameraActivity extends Activity implements LifecycleOwner {
             if (mode == 0) {
                 sun(c, ox, oy, s, 4.6f, 5.7f, 8.3f);
             } else if (mode == 1) {
-                moon(c, ox, oy, s, 1f, 0, 0);
+                moon(c, ox, oy, s, 1f, 0, 0, true);
             } else {
-                sun(c, ox, oy, s, 2.85f, 3.6f, 4.8f);
-                moon(c, ox, oy, s, 0.90f, 3.5f, -3.5f);
+                moon(c, ox, oy, s, 1f, 0, 0, false);
+                tp.setTextSize(4.4f * s);
+                android.graphics.Paint.FontMetrics fm = tp.getFontMetrics();
+                float ax = ox + 17.6f * s, ay = oy + 6.4f * s;
+                c.drawText("A", ax, ay - (fm.ascent + fm.descent) / 2f, tp);
             }
         }
         @Override public void setAlpha(int a) { st.setAlpha(a); fl.setAlpha(a); }

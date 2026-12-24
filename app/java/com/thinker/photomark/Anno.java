@@ -353,7 +353,7 @@ public class Anno {
         return new PointF(hx, hy);
     }
 
-    /** 拖起点（箭头/尺寸线的另一端）；最小长度 minPx（像素），固定在终点侧 */
+    /** 拖起点（箭头/尺寸线的另一端）；minPx 仅为防除零的 ε，不设可见长度兜底，固定在终点侧 */
     public void setStartTo(float nx, float ny, float w, float h, float minPx) {
         if (type != ARROW && type != DIM) return;
         float nx0 = clamp01(nx), ny0 = clamp01(ny);
@@ -372,7 +372,7 @@ public class Anno {
         y1 = clamp01(ny0);
     }
 
-    /** 拖终点（箭头/尺寸线的另一端）；最小长度 minPx（像素），固定在起点侧 */
+    /** 拖终点（箭头/尺寸线的另一端）；minPx 仅为防除零的 ε，不设可见长度兜底，固定在起点侧 */
     public void setEndTo(float nx, float ny, float w, float h, float minPx) {
         if (type != ARROW && type != DIM) return;
         float nx0 = clamp01(nx), ny0 = clamp01(ny);
@@ -400,7 +400,7 @@ public class Anno {
         return Math.min(w, h) * 0.045f * dimScale();
     }
 
-    /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动；最小宽高 minPx（像素） */
+    /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动；minPx 仅为防除零的 ε */
     public void setSizeTo(float nx, float ny, float w, float h, float minPx) {
         if (type == TEXT || type == PEN) return;
         float nx0 = clamp01(nx), ny0 = clamp01(ny);

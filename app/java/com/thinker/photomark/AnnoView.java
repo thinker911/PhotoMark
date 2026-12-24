@@ -58,7 +58,7 @@ public class AnnoView extends View {
     private boolean pinching, swallow;
     private boolean lifted;          // 本次拖动是否已经抬升（手指不挡视线）
     private static final float LIFT_DP = 50f;   // 抬升 0.8cm（50dp），屏幕尺寸恒定
-    private static final float MIN_SIZE_DP = 40f;  // 图形标注兜底最小尺寸（屏幕恒定 40dp）
+    private static final float SIZE_EPS = 0.001f;  // 仅防坐标/方向除零，不构成可见尺寸兜底
     private float liftT = 0f;        // 抬升动画进度 0→1
     private float appliedLift = 0f;  // 已经施加到几何上的抬升（基准像素）
     private android.animation.ValueAnimator liftAnim;
@@ -585,16 +585,16 @@ public class AnnoView extends View {
                             && handleIdx == 0) {
                         selected.setStartTo(handleX1 + (x - downRawX) / rr.width(),
                                 handleY1 + (ty - downRawY) / rr.height(),
-                                rr.width(), rr.height(), dpx(MIN_SIZE_DP));
+                                rr.width(), rr.height(), SIZE_EPS);
                     } else if (selected.type == Anno.ARROW || selected.type == Anno.DIM) {
                         selected.setEndTo(handleX2 + (x - downRawX) / rr.width(),
                                 handleY2 + (ty - downRawY) / rr.height(),
-                                rr.width(), rr.height(), dpx(MIN_SIZE_DP));
+                                rr.width(), rr.height(), SIZE_EPS);
                     } else {
                         // 单个大小点：按位移改终点，起点/对角保持不动
                         selected.setSizeTo(handleX2 + (x - downRawX) / rr.width(),
                                 handleY2 + (ty - downRawY) / rr.height(),
-                                rr.width(), rr.height(), dpx(MIN_SIZE_DP));
+                                rr.width(), rr.height(), SIZE_EPS);
                     }
                     clampAnno(selected, rr);
                     invalidate();

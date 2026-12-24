@@ -391,9 +391,9 @@ public class Anno {
         y2 = clamp01(ny0);
     }
 
-    /** 尺寸线文字胶囊倍数：0.6 ~ 3.0，默认 1 */
+    /** 尺寸线文字胶囊倍数：0.1 ~ 3.0，默认 1 */
     private float dimScale() {
-        return Math.max(0.6f, Math.min(3.0f, scale));
+        return Math.max(0.1f, Math.min(3.0f, scale));
     }
 
     private float dimSize(float w, float h) {

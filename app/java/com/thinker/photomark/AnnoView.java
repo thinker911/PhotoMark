@@ -64,6 +64,10 @@ public class AnnoView extends View {
     private android.animation.ValueAnimator liftAnim;
     private float pinchStartDist, pinchStartZoom, pinchBaseX, pinchBaseY;
     private float lastPinchDist;
+    private Bitmap displayBmp;          // 捏合用的降采样缓存图，导出仍用原图 bmp
+    private final android.view.Choreographer choreographer = android.view.Choreographer.getInstance();
+    private boolean refreshPending;
+    private final RectF scratchRect = new RectF();
 
     private final Paint bg = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint selPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -81,7 +85,29 @@ public class AnnoView extends View {
         dotPaint.setStyle(Paint.Style.FILL);
     }
 
-    public void setBitmap(Bitmap b) { bmp = b; invalidate(); }
+    public void setBitmap(Bitmap b) {
+        bmp = b;
+        buildDisplay();
+        invalidate();
+    }
+
+    /** 生成捏合显示用的降采样缓存；原图保留给导出 */
+    private void buildDisplay() {
+        if (displayBmp != null && displayBmp != bmp) displayBmp.recycle();
+        displayBmp = null;
+        if (bmp == null) return;
+        int bw = bmp.getWidth(), bh = bmp.getHeight();
+        int max = 2048;
+        if (Math.max(bw, bh) <= max) { displayBmp = bmp; return; }
+        float s = max / (float) Math.max(bw, bh);
+        displayBmp = Bitmap.createScaledBitmap(bmp, Math.round(bw * s), Math.round(bh * s), true);
+    }
+
+    private void requestRefresh() {
+        if (refreshPending) return;
+        refreshPending = true;
+        choreographer.postFrameCallback(time -> { refreshPending = false; invalidate(); });
+    }
     public Bitmap bitmap() { return bmp; }
 
     /** 正在编辑、还没落到列表里的那一个标注 */
@@ -176,19 +202,24 @@ public class AnnoView extends View {
     }
 
     private RectF imgRect() {
-        if (bmp == null) return new RectF(0, 0, getWidth(), getHeight());
+        return imgRect(new RectF());
+    }
+
+    private RectF imgRect(RectF out) {
+        if (bmp == null) { out.set(0, 0, getWidth(), getHeight()); return out; }
         float vw = getWidth(), vh = getHeight();
         float s = Math.min(vw / bmp.getWidth(), vh / bmp.getHeight());
         float w = bmp.getWidth() * s, h = bmp.getHeight() * s;
         float l = (vw - w) / 2, t = (vh - h) / 2;
-        return new RectF(l, t, l + w, t + h);
+        out.set(l, t, l + w, t + h);
+        return out;
     }
 
     @Override
     protected void onDraw(Canvas c) {
         c.drawColor(Theme.BG);
         if (bmp == null) return;
-        RectF r = imgRect();
+        RectF r = imgRect(scratchRect);
         // 图片与标注一起跟随双指缩放，控制点另外按屏幕尺寸画
         c.save();
         if (zoom != 1f || panX != 0f || panY != 0f) {
@@ -196,7 +227,7 @@ public class AnnoView extends View {
             c.scale(zoom, zoom);
             c.translate(-getWidth() / 2f, -getHeight() / 2f);
         }
-        c.drawBitmap(bmp, null, r, bg);
+        c.drawBitmap(displayBmp != null ? displayBmp : bmp, null, r, bg);
         // 标注坐标是相对图片的，横图留边时必须先平移到图片左上角
         c.save();
         c.translate(r.left, r.top);
@@ -269,43 +300,37 @@ public class AnnoView extends View {
         float w = r.width(), h = r.height();
         float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
         float minDist = rr + dpx(5.5f) + dpx(8f);   // ✕ 与大小点保持 8dp 间隙
-        List<PointF> avoid = sizeHandlePoints(w, h);
+        List<PointF> avoid = allHandlePoints(w, h);
+        List<float[]> cands = new ArrayList<>();
         if (selected != null && selected.type != Anno.ARROW && selected.type != Anno.DIM) {
-            // 矩形/圆形/文字：红叉放斜角外侧，避开大小点所在的那个斜角
+            // 矩形/圆形/文字：优先斜角外侧
             float g = gap * 0.62f;
-            float[][] cand = {
-                    {b.right + g, b.top - g},      // 右上
-                    {b.left - g, b.top - g},       // 左上
-                    {b.right + g, b.bottom + g},   // 右下
-                    {b.left - g, b.bottom + g},    // 左下
-            };
-            for (float[] q : cand) {
-                if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
-                if (tooClose(q[0], q[1], avoid, minDist)) continue;
-                return new PointF(q[0], q[1]);
-            }
-            if (!avoid.isEmpty()) {
-                PointF hp = avoid.get(0);
-                return new PointF(clamp(hp.x, m, w - m), clamp(hp.y, m, h - m));
-            }
+            cands.add(new float[]{b.right + g, b.top - g});
+            cands.add(new float[]{b.left - g, b.top - g});
+            cands.add(new float[]{b.right + g, b.bottom + g});
+            cands.add(new float[]{b.left - g, b.bottom + g});
         }
-        // 1) 框上方（标注外面）
-        if (b.top - gap - rr >= 0) {
-            float px = clamp(b.centerX(), m, w - m), py = b.top - gap;
-            if (!tooClose(px, py, avoid, minDist)) return new PointF(px, py);
+        // 上下左右外侧兜底
+        cands.add(new float[]{clamp(b.centerX(), m, w - m), b.top - gap});
+        cands.add(new float[]{b.right + gap, clamp(b.centerY(), m, h - m)});
+        cands.add(new float[]{b.left - gap, clamp(b.centerY(), m, h - m)});
+        cands.add(new float[]{clamp(b.centerX(), m, w - m), b.bottom + gap});
+
+        float bestX = clamp(b.centerX(), m, w - m), bestY = Math.min(h - rr, b.bottom + gap);
+        float bestDist = -1f;
+        for (float[] q : cands) {
+            if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
+            if (!tooClose(q[0], q[1], avoid, minDist)) return new PointF(q[0], q[1]);
+            float d = (float) minDistance(q[0], q[1], avoid);
+            if (d > bestDist) { bestDist = d; bestX = q[0]; bestY = q[1]; }
         }
-        // 2) 贴顶了：挪到框右侧外面
-        if (b.right + gap + rr <= w) {
-            float px = b.right + gap, py = clamp(b.centerY(), m, h - m);
-            if (!tooClose(px, py, avoid, minDist)) return new PointF(px, py);
-        }
-        // 3) 右边也没地方：左侧外面
-        if (b.left - gap - rr >= 0) {
-            float px = b.left - gap, py = clamp(b.centerY(), m, h - m);
-            if (!tooClose(px, py, avoid, minDist)) return new PointF(px, py);
-        }
-        // 4) 兜底：框下方外面
-        return new PointF(clamp(b.centerX(), m, w - m), Math.min(h - rr, b.bottom + gap));
+        return new PointF(clamp(bestX, m, w - m), clamp(bestY, m, h - m));
+    }
+
+    private float minDistance(float qx, float qy, List<PointF> avoid) {
+        float min = Float.MAX_VALUE;
+        for (PointF hp : avoid) min = (float) Math.min(min, Math.hypot(qx - hp.x, qy - hp.y));
+        return avoid.isEmpty() ? Float.MAX_VALUE : min;
     }
 
     private boolean tooClose(float qx, float qy, List<PointF> avoid, float minDist) {
@@ -315,18 +340,12 @@ public class AnnoView extends View {
         return false;
     }
 
-    /** 选中标注的大小调节点（图片坐标系），用于和 ✕ 避让 */
-    private List<PointF> sizeHandlePoints(float w, float h) {
+    /** 选中标注的全部控制点（图片坐标系），删除 ✕ 需与它们都保持间距 */
+    private List<PointF> allHandlePoints(float w, float h) {
         List<PointF> out = new ArrayList<>();
         if (selected == null) return out;
         List<PointF> hs = selected.handles(w, h);
-        if (selected.type == Anno.TEXT) {
-            if (hs.size() > 0) out.add(hs.get(0));
-        } else if (selected.type == Anno.DIM) {
-            if (hs.size() > 2) out.add(hs.get(2));
-        } else if (selected.type != Anno.ARROW) {
-            if (!hs.isEmpty()) out.add(hs.get(0));
-        }
+        out.addAll(hs);
         return out;
     }
 
@@ -559,7 +578,7 @@ public class AnnoView extends View {
                     } else if (selected.type == Anno.DIM && handleIdx == 2) {
                         RectF lr = selected.labelRect(rr.width(), rr.height());
                         float d = (float) Math.hypot(x - rr.left - lr.centerX(), ty - rr.top - lr.centerY());
-                        selected.scale = Math.max(0.6f, Math.min(3.0f, scaleStart * d / distStart));
+                        selected.scale = Math.max(0.1f, Math.min(3.0f, scaleStart * d / distStart));
                     } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, ty - rr.top, rr.width(), rr.height());
                     } else if ((selected.type == Anno.ARROW || selected.type == Anno.DIM)
@@ -738,7 +757,7 @@ public class AnnoView extends View {
         panX = fx - cx - (pinchBaseX - cx) * z;
         panY = fy - cy - (pinchBaseY - cy) * z;
         clampPan();
-        invalidate();
+        requestRefresh();
     }
 
     private void finishPinch(boolean lastFingerUp) {
@@ -779,7 +798,7 @@ public class AnnoView extends View {
 
     /** 平移限制：图片比视图大时不许拖出空白，比视图小时一律居中 */
     private void clampPan() {
-        RectF r = imgRect();
+        RectF r = imgRect(scratchRect);
         float vw = getWidth(), vh = getHeight();
         float w = r.width() * zoom, h = r.height() * zoom;
         if (w <= vw) panX = 0f;

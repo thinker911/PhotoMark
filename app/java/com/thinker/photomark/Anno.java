@@ -290,6 +290,12 @@ public class Anno {
             float x2p = clampPx(bx + ux * off, m, w - m), y2p = clampPx(by + uy * off, m, h - m);
             out.add(new PointF(x1p, y1p));
             out.add(new PointF(x2p, y2p));
+            if (type == DIM) {
+                RectF lr = labelRect(w, h);
+                float hs = dimSize(w, h);
+                out.add(new PointF(lr.centerX(),
+                        clampPx(lr.top - hs * 1.15f, 12f, h - 12f)));
+            }
             return out;
         }
         out.add(sizeHandle(w, h));
@@ -364,6 +370,34 @@ public class Anno {
         }
         x1 = clamp01(nx0);
         y1 = clamp01(ny0);
+    }
+
+    /** 拖终点（箭头/尺寸线的另一端）；最小长度 minPx（像素），固定在起点侧 */
+    public void setEndTo(float nx, float ny, float w, float h, float minPx) {
+        if (type != ARROW && type != DIM) return;
+        float nx0 = clamp01(nx), ny0 = clamp01(ny);
+        float dx = (nx0 - x1) * w, dy = (ny0 - y1) * h;
+        float len = (float) Math.hypot(dx, dy);
+        if (len < minPx) {
+            if (len > 0.0001f) {
+                float ux = dx / len, uy = dy / len;
+                nx0 = x1 + ux * minPx / w;
+                ny0 = y1 + uy * minPx / h;
+            } else {
+                nx0 = x1 + minPx / w;
+            }
+        }
+        x2 = clamp01(nx0);
+        y2 = clamp01(ny0);
+    }
+
+    /** 尺寸线文字胶囊倍数：0.6 ~ 3.0，默认 1 */
+    private float dimScale() {
+        return Math.max(0.6f, Math.min(3.0f, scale));
+    }
+
+    private float dimSize(float w, float h) {
+        return Math.min(w, h) * 0.045f * dimScale();
     }
 
     /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动；最小宽高 minPx（像素） */
@@ -490,7 +524,7 @@ public class Anno {
 
     /** 尺寸线数值底框（像素）：随文字长度自适应，居中显示 */
     public RectF labelRect(float w, float h) {
-        float size = Math.min(w, h) * 0.045f;
+        float size = dimSize(w, h);
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTextSize(size);
         String txt = labelText();
@@ -547,7 +581,7 @@ public class Anno {
             txt = "请输入";
             hint = true;
         }
-        t.setTextSize(Math.min(w, h) * 0.045f);
+        t.setTextSize(dimSize(w, h));
         t.setTextAlign(Paint.Align.LEFT);
         t.setColor(contrastOn(color));           // 文字自动反差
         if (hint) t.setAlpha(0xD0);

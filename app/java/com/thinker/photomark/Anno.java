@@ -630,27 +630,6 @@ public class Anno {
     }
 
     private void drawTextBox(Canvas c, float w, float h) {
-        drawArrow(c, w, h);
-        drawBox(c, w, h);
-    }
-
-    /** 仅画指示箭头与连线（拖拽替身时箭头保留矢量） */
-    public void drawArrow(Canvas c, float w, float h) {
-        if (!box || tipX < 0) return;
-        if (boxPaint == null) {
-            boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            boxPaint.setStrokeCap(Paint.Cap.ROUND);
-            boxPaint.setStrokeJoin(Paint.Join.ROUND);
-        }
-        boxPaint.setStyle(Paint.Style.STROKE);
-        boxPaint.setColor(line());
-        boxPaint.setStrokeWidth(Math.max(2f, stroke * Math.min(w, h)));
-        PointF st = shaftStart(w, h);
-        shaft(c, boxPaint, st.x, st.y, tipX * w, tipY * h);
-    }
-
-    /** 仅画底框、边框与文字（拖拽时这部分离屏缓存成位图） */
-    public void drawBox(Canvas c, float w, float h) {
         RectF r = textRect(w, h);
         float size = sizeOf(w, h);
         float rad = Math.max(7f, size * 0.62f);
@@ -664,6 +643,11 @@ public class Anno {
         boxPaint.setColor(line());
         boxPaint.setStrokeWidth(Math.max(2f, stroke * Math.min(w, h)));
         Paint s = boxPaint;
+
+        if (box && tipX >= 0) {
+            PointF st = shaftStart(w, h);
+            shaft(c, s, st.x, st.y, tipX * w, tipY * h);
+        }
 
         if (box) {
             if (fillPaint == null) fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

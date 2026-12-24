@@ -299,7 +299,8 @@ public class AnnoView extends View {
         float m = rr + dpx(2);
         float w = r.width(), h = r.height();
         float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
-        float minDist = rr + dpx(5.5f) + dpx(8f);   // ✕ 与大小点保持 8dp 间隙
+        // 避让按命中圆半径之和留距：红叉命中 20dp、控制点命中 22dp，避免圆重叠抢触
+        float minDist = dpx(20) + dpx(22) + dpx(4f);
         List<PointF> avoid = allHandlePoints(w, h);
         List<RectF> regions = new ArrayList<>();
         if (selected != null && selected.type == Anno.DIM) {
@@ -307,7 +308,17 @@ public class AnnoView extends View {
             regions.add(selected.labelRect(w, h));
         }
         List<float[]> cands = new ArrayList<>();
-        if (selected != null && selected.type != Anno.ARROW && selected.type != Anno.DIM) {
+        if (selected != null && selected.type == Anno.DIM) {
+            // 方案 A：沿线身放到端点外侧延长线上，离开中点胶囊区
+            float ax = selected.x1 * w, ay = selected.y1 * h;
+            float bx = selected.x2 * w, by = selected.y2 * h;
+            float len = (float) Math.hypot(bx - ax, by - ay);
+            if (len >= 1f) {
+                float ux = (bx - ax) / len, uy = (by - ay) / len;
+                cands.add(new float[]{ax - ux * gap, ay - uy * gap});
+                cands.add(new float[]{bx + ux * gap, by + uy * gap});
+            }
+        } else if (selected != null && selected.type != Anno.ARROW) {
             // 矩形/圆形/文字：优先斜角外侧
             float g = gap * 0.62f;
             cands.add(new float[]{b.right + g, b.top - g});
@@ -325,10 +336,10 @@ public class AnnoView extends View {
         float bestDist = -1f;
         for (float[] q : cands) {
             if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
-            boolean blocked = tooClose(q[0], q[1], avoid, minDist)
-                    || inRegions(q[0], q[1], regions, rr + dpx(8f));
+            boolean inRegion = inRegions(q[0], q[1], regions, rr + dpx(8f));
+            boolean blocked = tooClose(q[0], q[1], avoid, minDist) || inRegion;
             if (!blocked) return new PointF(q[0], q[1]);
-            float d = (float) minDistance(q[0], q[1], avoid);
+            float d = minDistance(q[0], q[1], avoid) - (inRegion ? w : 0);
             if (d > bestDist) { bestDist = d; bestX = q[0]; bestY = q[1]; }
         }
         return new PointF(clamp(bestX, m, w - m), clamp(bestY, m, h - m));
@@ -490,12 +501,7 @@ public class AnnoView extends View {
                 resetLift();
                 noDrag = (tool == Anno.TEXT && !textBoxTool);
 
-                // 1) ✕ 角标
-                if (selected != null && hitClose(x, y, r)) {
-                    deleteSelected();
-                    return true;
-                }
-                // 2) 控制点
+                // 1) 控制点优先：与红叉压叠时先拖控制点，避免被删除角标抢触（断触保险）
                 if (selected != null) {
                     int hi = hitHandle(x, y, r);
                     if (hi >= 0) {
@@ -518,6 +524,11 @@ public class AnnoView extends View {
                         }
                         return true;
                     }
+                }
+                // 2) ✕ 角标
+                if (selected != null && hitClose(x, y, r)) {
+                    deleteSelected();
+                    return true;
                 }
                 // 3) 命中已有标注
                 Anno hit = null;

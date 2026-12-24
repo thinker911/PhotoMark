@@ -46,6 +46,10 @@ public class AnnoView extends View {
     private boolean hitTextBody;  // 按下位置是否落在文字框本体上（连线/箭头不算）
     private boolean wasSelected;  // 按下时这个标注本来就已选中（再点一次才改文字）
     private float scaleStart, distStart;   // 文字缩放拖动起点
+    // 尺寸线大小点拖动：控制点跟着手指走，倍数按竖直方向符号算
+    private boolean dimDrag;
+    private float dimDragDx, dimDragDy;          // 相对基准位置的手指位移（图片像素）
+    private float dimBaseX, dimBaseY;            // 按下瞬间控制点位置（图片像素）
     private boolean noDrag;       // 文字工具下：只认单击，任何滑动都不生效
     private boolean hitDimLabel;  // 按下位置是否正好在尺寸线数值框上
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
@@ -118,6 +122,8 @@ public class AnnoView extends View {
 
     public void clearSelection() {
         selected = null;
+        dimDrag = false;
+        dimDragDx = dimDragDy = 0f;
         if (listener != null) listener.onSelectionChanged(false);
         invalidate();
     }
@@ -127,6 +133,8 @@ public class AnnoView extends View {
         pushUndo();
         annos.remove(selected);
         selected = null;
+        dimDrag = false;
+        dimDragDx = dimDragDy = 0f;
         if (listener != null) { listener.onSelectionChanged(false); listener.onChanged(); }
         invalidate();
     }
@@ -270,6 +278,11 @@ public class AnnoView extends View {
             PointF p = hs.get(i);
             float px = Math.max(minX, Math.min(maxX, scrX(r.left + p.x)));
             float py = Math.max(minY, Math.min(maxY, scrY(r.top + p.y)));
+            // 尺寸线大小点拖动中：控制点跟手指走，不钉在胶囊上方
+            if (dimDrag && selected.type == Anno.DIM && i == 2) {
+                px = Math.max(minX, Math.min(maxX, scrX(dimBaseX + dimDragDx)));
+                py = Math.max(minY, Math.min(maxY, scrY(dimBaseY + dimDragDy)));
+            }
             boolean sizeHandle;
             if (selected.type == Anno.TEXT) sizeHandle = i == 0;
             else if (selected.type == Anno.DIM) sizeHandle = i == 2;
@@ -309,15 +322,14 @@ public class AnnoView extends View {
         }
         List<float[]> cands = new ArrayList<>();
         if (selected != null && selected.type == Anno.DIM) {
-            // 方案 A：沿线身放到端点外侧延长线上，离开中点胶囊区
-            float ax = selected.x1 * w, ay = selected.y1 * h;
-            float bx = selected.x2 * w, by = selected.y2 * h;
-            float len = (float) Math.hypot(bx - ax, by - ay);
-            if (len >= 1f) {
-                float ux = (bx - ax) / len, uy = (by - ay) / len;
-                cands.add(new float[]{ax - ux * gap, ay - uy * gap});
-                cands.add(new float[]{bx + ux * gap, by + uy * gap});
-            }
+            // 尺寸线：✕ 放到胶囊左右两侧、与胶囊同高，和上方大小点横向错开（不上下叠）
+            RectF lr = selected.labelRect(w, h);
+            float pad = rr + dpx(10f);              // 离胶囊边的水平间隙
+            float cy = clamp(lr.centerY(), m, h - m);
+            cands.add(new float[]{lr.right + pad, cy});          // 右侧优先
+            cands.add(new float[]{lr.left - pad, cy});           // 左侧
+            cands.add(new float[]{lr.right + pad + rr, cy});     // 右侧再外推一档
+            cands.add(new float[]{lr.left - pad - rr, cy});      // 左侧再外推一档
         } else if (selected != null && selected.type != Anno.ARROW) {
             // 矩形/圆形/文字：优先斜角外侧
             float g = gap * 0.62f;
@@ -326,13 +338,23 @@ public class AnnoView extends View {
             cands.add(new float[]{b.right + g, b.bottom + g});
             cands.add(new float[]{b.left - g, b.bottom + g});
         }
-        // 上下左右外侧兜底
-        cands.add(new float[]{clamp(b.centerX(), m, w - m), b.top - gap});
-        cands.add(new float[]{b.right + gap, clamp(b.centerY(), m, h - m)});
-        cands.add(new float[]{b.left - gap, clamp(b.centerY(), m, h - m)});
-        cands.add(new float[]{clamp(b.centerX(), m, w - m), b.bottom + gap});
+        if (selected == null || selected.type != Anno.DIM) {
+            // 上下左右外侧兜底（尺寸线不用这组，避免又跑回中线与大小点重叠）
+            cands.add(new float[]{clamp(b.centerX(), m, w - m), b.top - gap});
+            cands.add(new float[]{b.right + gap, clamp(b.centerY(), m, h - m)});
+            cands.add(new float[]{b.left - gap, clamp(b.centerY(), m, h - m)});
+            cands.add(new float[]{clamp(b.centerX(), m, w - m), b.bottom + gap});
+        }
 
         float bestX = clamp(b.centerX(), m, w - m), bestY = Math.min(h - rr, b.bottom + gap);
+        if (selected != null && selected.type == Anno.DIM) {
+            // 尺寸线兜底也留在胶囊侧边，绝不回到中线与大小点上下重叠
+            RectF lr = selected.labelRect(w, h);
+            float pad = rr + dpx(10f);
+            boolean rightFits = lr.right + pad + rr <= w;
+            bestX = rightFits ? lr.right + pad : lr.left - pad;
+            bestY = clamp(lr.centerY(), m, h - m);
+        }
         float bestDist = -1f;
         for (float[] q : cands) {
             if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
@@ -519,8 +541,16 @@ public class AnnoView extends View {
                         } else if (selected.type == Anno.DIM && handleIdx == 2) {
                             scaleStart = selected.scale;
                             RectF lr = selected.labelRect(r.width(), r.height());
-                            distStart = Math.max(8f, (float) Math.hypot(x - r.left - lr.centerX(),
-                                    y - r.top - lr.centerY()));
+                            List<PointF> hs = selected.handles(r.width(), r.height());
+                            PointF hp = hs.size() > 2 ? hs.get(2) : new PointF(lr.centerX(), lr.top);
+                            dimBaseX = r.left + hp.x;
+                            dimBaseY = r.top + hp.y;
+                            dimDrag = true;
+                            dimDragDx = 0f;
+                            dimDragDy = 0f;
+                            distStart = Math.max(8f, (float) Math.hypot(
+                                    dimBaseX - (r.left + lr.centerX()),
+                                    dimBaseY - (r.top + lr.centerY())));
                         }
                         return true;
                     }
@@ -601,9 +631,11 @@ public class AnnoView extends View {
                         float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());
                         selected.scale = Math.max(0.1f, Math.min(4.5f, scaleStart * d / distStart));
                     } else if (selected.type == Anno.DIM && handleIdx == 2) {
-                        RectF lr = selected.labelRect(rr.width(), rr.height());
-                        float d = (float) Math.hypot(x - rr.left - lr.centerX(), ty - rr.top - lr.centerY());
-                        selected.scale = Math.max(0.1f, Math.min(3.0f, scaleStart * d / distStart));
+                        // 控制点跟着手指走；倍数只看竖直方向（往上变大、往下变小），单调不回头
+                        dimDragDx = x - downRawX;
+                        dimDragDy = ty - downRawY;
+                        float k = (distStart - dimDragDy) / distStart;
+                        selected.scale = Math.max(0.1f, Math.min(3.0f, scaleStart * k));
                     } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, ty - rr.top, rr.width(), rr.height());
                     } else if ((selected.type == Anno.ARROW || selected.type == Anno.DIM)
@@ -664,6 +696,10 @@ public class AnnoView extends View {
             case MotionEvent.ACTION_CANCEL: {
                 lifted = false;
                 resetLift();
+                if (dimDrag) {
+                    dimDrag = false;
+                    dimDragDx = dimDragDy = 0f;
+                }
                 if (handleIdx >= 0) { handleIdx = -1; invalidate(); return true; }
                 if (moving && selected != null) {
                     if (!movedFar) {
@@ -756,6 +792,8 @@ public class AnnoView extends View {
     private void startPinch(MotionEvent e) {
         if (moving) { revertLastUndo(); moving = false; }        // 拖动中的标注回原位
         if (handleIdx >= 0) { revertLastUndo(); handleIdx = -1; } // 拉控制点也回原位
+        dimDrag = false;
+        dimDragDx = dimDragDy = 0f;
         if (active != null) {
             if (movedFar) commitActive();   // 已经画过阈值：这一笔留下
             else active = null;             // 还没动：判成误触，图上不留痕

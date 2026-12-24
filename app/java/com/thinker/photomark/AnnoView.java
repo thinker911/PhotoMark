@@ -47,9 +47,9 @@ public class AnnoView extends View {
     private boolean wasSelected;  // 按下时这个标注本来就已选中（再点一次才改文字）
     private float scaleStart, distStart;   // 文字缩放拖动起点
     // 尺寸线大小点拖动：控制点跟着手指走，倍数按竖直方向符号算
-    private boolean dimDrag;
-    private float dimDragDx, dimDragDy;          // 相对基准位置的手指位移（图片像素）
-    private float dimBaseX, dimBaseY;            // 按下瞬间控制点位置（图片像素）
+    private boolean scaleDrag;
+    private float scaleDragDx, scaleDragDy;          // 相对基准位置的手指位移（图片像素）
+    private float scaleBaseX, scaleBaseY;            // 按下瞬间控制点位置（图片像素）
     private boolean noDrag;       // 文字工具下：只认单击，任何滑动都不生效
     private boolean hitDimLabel;  // 按下位置是否正好在尺寸线数值框上
     private boolean activeVisible = true;   // 文字标注拖到阈值后才显示预览
@@ -122,8 +122,8 @@ public class AnnoView extends View {
 
     public void clearSelection() {
         selected = null;
-        dimDrag = false;
-        dimDragDx = dimDragDy = 0f;
+        scaleDrag = false;
+        scaleDragDx = scaleDragDy = 0f;
         if (listener != null) listener.onSelectionChanged(false);
         invalidate();
     }
@@ -133,8 +133,8 @@ public class AnnoView extends View {
         pushUndo();
         annos.remove(selected);
         selected = null;
-        dimDrag = false;
-        dimDragDx = dimDragDy = 0f;
+        scaleDrag = false;
+        scaleDragDx = scaleDragDy = 0f;
         if (listener != null) { listener.onSelectionChanged(false); listener.onChanged(); }
         invalidate();
     }
@@ -278,10 +278,11 @@ public class AnnoView extends View {
             PointF p = hs.get(i);
             float px = Math.max(minX, Math.min(maxX, scrX(r.left + p.x)));
             float py = Math.max(minY, Math.min(maxY, scrY(r.top + p.y)));
-            // 尺寸线大小点拖动中：控制点跟手指走，不钉在胶囊上方
-            if (dimDrag && selected.type == Anno.DIM && i == 2) {
-                px = Math.max(minX, Math.min(maxX, scrX(dimBaseX + dimDragDx)));
-                py = Math.max(minY, Math.min(maxY, scrY(dimBaseY + dimDragDy)));
+            // 缩放点拖动中：控制点跟手指走，不钉在原位（尺寸线的大小点、文字的大小点）
+            if (scaleDrag && ((selected.type == Anno.DIM && i == 2)
+                    || (selected.type == Anno.TEXT && i == 0))) {
+                px = Math.max(minX, Math.min(maxX, scrX(scaleBaseX + scaleDragDx)));
+                py = Math.max(minY, Math.min(maxY, scrY(scaleBaseY + scaleDragDy)));
             }
             boolean sizeHandle;
             if (selected.type == Anno.TEXT) sizeHandle = i == 0;
@@ -533,24 +534,32 @@ public class AnnoView extends View {
                         handleY2 = selected.y2;
                         handleX1 = selected.x1;
                         handleY1 = selected.y1;
-                        if (selected.type == Anno.TEXT) {
+                        if (selected.type == Anno.TEXT && handleIdx == 0) {
                             scaleStart = selected.scale;
                             RectF br = selected.bounds(r.width(), r.height());
-                            distStart = Math.max(8f, (float) Math.hypot(x - r.left - br.centerX(),
-                                    y - r.top - br.centerY()));
+                            List<PointF> hs = selected.handles(r.width(), r.height());
+                            PointF hp = hs.isEmpty() ? new PointF(br.centerX(), br.top) : hs.get(0);
+                            scaleBaseX = r.left + hp.x;
+                            scaleBaseY = r.top + hp.y;
+                            scaleDrag = true;
+                            scaleDragDx = 0f;
+                            scaleDragDy = 0f;
+                            distStart = Math.max(8f, (float) Math.hypot(
+                                    scaleBaseX - (r.left + br.centerX()),
+                                    scaleBaseY - (r.top + br.centerY())));
                         } else if (selected.type == Anno.DIM && handleIdx == 2) {
                             scaleStart = selected.scale;
                             RectF lr = selected.labelRect(r.width(), r.height());
                             List<PointF> hs = selected.handles(r.width(), r.height());
                             PointF hp = hs.size() > 2 ? hs.get(2) : new PointF(lr.centerX(), lr.top);
-                            dimBaseX = r.left + hp.x;
-                            dimBaseY = r.top + hp.y;
-                            dimDrag = true;
-                            dimDragDx = 0f;
-                            dimDragDy = 0f;
+                            scaleBaseX = r.left + hp.x;
+                            scaleBaseY = r.top + hp.y;
+                            scaleDrag = true;
+                            scaleDragDx = 0f;
+                            scaleDragDy = 0f;
                             distStart = Math.max(8f, (float) Math.hypot(
-                                    dimBaseX - (r.left + lr.centerX()),
-                                    dimBaseY - (r.top + lr.centerY())));
+                                    scaleBaseX - (r.left + lr.centerX()),
+                                    scaleBaseY - (r.top + lr.centerY())));
                         }
                         return true;
                     }
@@ -627,14 +636,16 @@ public class AnnoView extends View {
                     }
                     float ty = y - (movePoint ? liftPx() : 0f);
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
-                        RectF br = selected.bounds(rr.width(), rr.height());
-                        float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());
-                        selected.scale = Math.max(0.1f, Math.min(4.5f, scaleStart * d / distStart));
+                        // 与尺寸线一致：控制点跟手指走，倍数只看竖直方向（往上变大、往下变小）
+                        scaleDragDx = x - downRawX;
+                        scaleDragDy = ty - downRawY;
+                        float k = (distStart - scaleDragDy) / distStart;
+                        selected.scale = Math.max(0.1f, Math.min(4.5f, scaleStart * k));
                     } else if (selected.type == Anno.DIM && handleIdx == 2) {
                         // 控制点跟着手指走；倍数只看竖直方向（往上变大、往下变小），单调不回头
-                        dimDragDx = x - downRawX;
-                        dimDragDy = ty - downRawY;
-                        float k = (distStart - dimDragDy) / distStart;
+                        scaleDragDx = x - downRawX;
+                        scaleDragDy = ty - downRawY;
+                        float k = (distStart - scaleDragDy) / distStart;
                         selected.scale = Math.max(0.1f, Math.min(3.0f, scaleStart * k));
                     } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, ty - rr.top, rr.width(), rr.height());
@@ -696,9 +707,9 @@ public class AnnoView extends View {
             case MotionEvent.ACTION_CANCEL: {
                 lifted = false;
                 resetLift();
-                if (dimDrag) {
-                    dimDrag = false;
-                    dimDragDx = dimDragDy = 0f;
+                if (scaleDrag) {
+                    scaleDrag = false;
+                    scaleDragDx = scaleDragDy = 0f;
                 }
                 if (handleIdx >= 0) { handleIdx = -1; invalidate(); return true; }
                 if (moving && selected != null) {
@@ -792,8 +803,8 @@ public class AnnoView extends View {
     private void startPinch(MotionEvent e) {
         if (moving) { revertLastUndo(); moving = false; }        // 拖动中的标注回原位
         if (handleIdx >= 0) { revertLastUndo(); handleIdx = -1; } // 拉控制点也回原位
-        dimDrag = false;
-        dimDragDx = dimDragDy = 0f;
+        scaleDrag = false;
+        scaleDragDx = scaleDragDy = 0f;
         if (active != null) {
             if (movedFar) commitActive();   // 已经画过阈值：这一笔留下
             else active = null;             // 还没动：判成误触，图上不留痕

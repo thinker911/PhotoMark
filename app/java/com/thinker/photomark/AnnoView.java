@@ -65,6 +65,10 @@ public class AnnoView extends View {
     private float pinchStartDist, pinchStartZoom, pinchBaseX, pinchBaseY;
     private float lastPinchDist;
     private Bitmap displayBmp;          // 捏合用的降采样缓存图，导出仍用原图 bmp
+    private Bitmap snapBmp;             // 文字底框+文字的离屏替身（箭头/连线仍画矢量）
+    private RectF snapSrc;
+    private boolean snapActive;
+    private static final float SNAP_PAD_DP = 6f;
     private final android.view.Choreographer choreographer = android.view.Choreographer.getInstance();
     private boolean refreshPending;
     private final RectF scratchRect = new RectF();
@@ -110,6 +114,29 @@ public class AnnoView extends View {
     }
     public Bitmap bitmap() { return bmp; }
 
+    /** 文字大小点按下：只把底框+文字离屏栅格化，箭头/连线不进替身 */
+    private void takeSnap(Anno a, RectF r) {
+        clearSnap();
+        float w = r.width(), h = r.height();
+        RectF u = a.bounds(w, h);
+        float pad = dpx(SNAP_PAD_DP);
+        u.left -= pad; u.top -= pad; u.right += pad; u.bottom += pad;
+        int bw = Math.max(1, Math.round(u.width())), bh = Math.max(1, Math.round(u.height()));
+        Bitmap b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        cv.translate(-u.left, -u.top);
+        a.drawBox(cv, w, h);
+        snapBmp = b;
+        snapSrc = new RectF(u);
+        snapActive = true;
+    }
+
+    private void clearSnap() {
+        if (snapBmp != null) { snapBmp.recycle(); snapBmp = null; }
+        snapSrc = null;
+        snapActive = false;
+    }
+
     /** 正在编辑、还没落到列表里的那一个标注 */
     public Anno activeAnno() { return active; }
     public List<Anno> annos() { return annos; }
@@ -117,6 +144,7 @@ public class AnnoView extends View {
     public Anno selected() { return selected; }
 
     public void clearSelection() {
+        clearSnap();
         selected = null;
         if (listener != null) listener.onSelectionChanged(false);
         invalidate();
@@ -126,6 +154,7 @@ public class AnnoView extends View {
         if (selected == null) return;
         pushUndo();
         annos.remove(selected);
+        clearSnap();
         selected = null;
         if (listener != null) { listener.onSelectionChanged(false); listener.onChanged(); }
         invalidate();
@@ -234,7 +263,16 @@ public class AnnoView extends View {
         for (Anno a : annos) {
             // 尺寸线空的数值框在画布上显示「请输入」，方便知道能点
             a.placeholder = a.type == Anno.DIM && a.labelText().isEmpty();
-            a.draw(c, r.width(), r.height(), bmp);
+            if (snapActive && a == selected && snapBmp != null) {
+                // 箭头/连线矢量实时画，底框+文字用离屏替身等比缩放
+                a.drawArrow(c, r.width(), r.height());
+                RectF cur = a.bounds(r.width(), r.height());
+                float pad = dpx(SNAP_PAD_DP);
+                cur.left -= pad; cur.top -= pad; cur.right += pad; cur.bottom += pad;
+                c.drawBitmap(snapBmp, null, cur, bg);
+            } else {
+                a.draw(c, r.width(), r.height(), bmp);
+            }
             a.placeholder = false;
         }
         if (active != null && !annos.contains(active) && activeVisible)
@@ -510,6 +548,7 @@ public class AnnoView extends View {
                             RectF br = selected.bounds(r.width(), r.height());
                             distStart = Math.max(8f, (float) Math.hypot(x - r.left - br.centerX(),
                                     y - r.top - br.centerY()));
+                            if (hi == 0) takeSnap(selected, r);
                         } else if (selected.type == Anno.DIM && handleIdx == 2) {
                             scaleStart = selected.scale;
                             RectF lr = selected.labelRect(r.width(), r.height());
@@ -653,6 +692,7 @@ public class AnnoView extends View {
             case MotionEvent.ACTION_CANCEL: {
                 lifted = false;
                 resetLift();
+                clearSnap();
                 if (handleIdx >= 0) { handleIdx = -1; invalidate(); return true; }
                 if (moving && selected != null) {
                     if (!movedFar) {

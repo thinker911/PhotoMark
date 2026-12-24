@@ -65,10 +65,6 @@ public class AnnoView extends View {
     private float pinchStartDist, pinchStartZoom, pinchBaseX, pinchBaseY;
     private float lastPinchDist;
     private Bitmap displayBmp;          // 捏合用的降采样缓存图，导出仍用原图 bmp
-    private Bitmap snapBmp;             // 文字缩放拖拽期的离屏替身位图
-    private RectF snapSrc;             // 替身捕获范围（图片像素）
-    private boolean snapActive;
-    private static final float SNAP_PAD_DP = 10f;
     private final android.view.Choreographer choreographer = android.view.Choreographer.getInstance();
     private boolean refreshPending;
     private final RectF scratchRect = new RectF();
@@ -112,35 +108,6 @@ public class AnnoView extends View {
         refreshPending = true;
         choreographer.postFrameCallback(time -> { refreshPending = false; invalidate(); });
     }
-
-    private RectF annoUnion(Anno a, float w, float h) {
-        RectF u = a.bounds(w, h);
-        if (a.box && a.tipX >= 0) u.union(a.tipX * w, a.tipY * h);
-        return u;
-    }
-
-    /** 文字缩放拖拽前离屏栅格化一条标注，拖拽期用位图替身，抬手后恢复矢量 */
-    private void takeSnap(Anno a, RectF r) {
-        clearSnap();
-        float w = r.width(), h = r.height();
-        RectF u = annoUnion(a, w, h);
-        float pad = dpx(SNAP_PAD_DP);
-        u.left -= pad; u.top -= pad; u.right += pad; u.bottom += pad;
-        int bw = Math.max(1, Math.round(u.width())), bh = Math.max(1, Math.round(u.height()));
-        Bitmap b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b);
-        cv.translate(-u.left, -u.top);
-        a.draw(cv, w, h, bmp);
-        snapBmp = b;
-        snapSrc = new RectF(u);
-        snapActive = true;
-    }
-
-    private void clearSnap() {
-        if (snapBmp != null) { snapBmp.recycle(); snapBmp = null; }
-        snapSrc = null;
-        snapActive = false;
-    }
     public Bitmap bitmap() { return bmp; }
 
     /** 正在编辑、还没落到列表里的那一个标注 */
@@ -150,7 +117,6 @@ public class AnnoView extends View {
     public Anno selected() { return selected; }
 
     public void clearSelection() {
-        clearSnap();
         selected = null;
         if (listener != null) listener.onSelectionChanged(false);
         invalidate();
@@ -160,7 +126,6 @@ public class AnnoView extends View {
         if (selected == null) return;
         pushUndo();
         annos.remove(selected);
-        clearSnap();
         selected = null;
         if (listener != null) { listener.onSelectionChanged(false); listener.onChanged(); }
         invalidate();
@@ -269,14 +234,7 @@ public class AnnoView extends View {
         for (Anno a : annos) {
             // 尺寸线空的数值框在画布上显示「请输入」，方便知道能点
             a.placeholder = a.type == Anno.DIM && a.labelText().isEmpty();
-            if (snapActive && a == selected && snapBmp != null) {
-                RectF cur = annoUnion(a, r.width(), r.height());
-                float pad = dpx(SNAP_PAD_DP);
-                cur.left -= pad; cur.top -= pad; cur.right += pad; cur.bottom += pad;
-                c.drawBitmap(snapBmp, null, cur, bg);
-            } else {
-                a.draw(c, r.width(), r.height(), bmp);
-            }
+            a.draw(c, r.width(), r.height(), bmp);
             a.placeholder = false;
         }
         if (active != null && !annos.contains(active) && activeVisible)
@@ -344,38 +302,34 @@ public class AnnoView extends View {
         float minDist = rr + dpx(5.5f) + dpx(8f);   // ✕ 与大小点保持 8dp 间隙
         List<PointF> avoid = allHandlePoints(w, h);
         List<RectF> regions = new ArrayList<>();
-        RectF anchor = b;
         if (selected != null && selected.type == Anno.DIM) {
-            // 尺寸线：以文字胶囊为锚点放 ✕，胶囊整块必须避开
-            anchor = selected.labelRect(w, h);
-            regions.add(anchor);
+            // 尺寸线文字胶囊整块也要避开，不能只避开胶囊上的大小点
+            regions.add(selected.labelRect(w, h));
         }
         List<float[]> cands = new ArrayList<>();
-        boolean diagonal = selected == null
-                || (selected.type != Anno.ARROW && selected.type != Anno.DIM);
-        if (diagonal) {
+        if (selected != null && selected.type != Anno.ARROW && selected.type != Anno.DIM) {
+            // 矩形/圆形/文字：优先斜角外侧
             float g = gap * 0.62f;
-            cands.add(new float[]{anchor.right + g, anchor.top - g});
-            cands.add(new float[]{anchor.left - g, anchor.top - g});
-            cands.add(new float[]{anchor.right + g, anchor.bottom + g});
-            cands.add(new float[]{anchor.left - g, anchor.bottom + g});
+            cands.add(new float[]{b.right + g, b.top - g});
+            cands.add(new float[]{b.left - g, b.top - g});
+            cands.add(new float[]{b.right + g, b.bottom + g});
+            cands.add(new float[]{b.left - g, b.bottom + g});
         }
         // 上下左右外侧兜底
-        cands.add(new float[]{clamp(anchor.centerX(), m, w - m), anchor.top - gap});
-        cands.add(new float[]{anchor.right + gap, clamp(anchor.centerY(), m, h - m)});
-        cands.add(new float[]{anchor.left - gap, clamp(anchor.centerY(), m, h - m)});
-        cands.add(new float[]{clamp(anchor.centerX(), m, w - m), anchor.bottom + gap});
+        cands.add(new float[]{clamp(b.centerX(), m, w - m), b.top - gap});
+        cands.add(new float[]{b.right + gap, clamp(b.centerY(), m, h - m)});
+        cands.add(new float[]{b.left - gap, clamp(b.centerY(), m, h - m)});
+        cands.add(new float[]{clamp(b.centerX(), m, w - m), b.bottom + gap});
 
-        float bestX = clamp(anchor.centerX(), m, w - m), bestY = Math.min(h - rr, anchor.bottom + gap);
-        float bestScore = -Float.MAX_VALUE;
+        float bestX = clamp(b.centerX(), m, w - m), bestY = Math.min(h - rr, b.bottom + gap);
+        float bestDist = -1f;
         for (float[] q : cands) {
             if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
-            boolean inRegion = inRegions(q[0], q[1], regions, rr + dpx(8f));
-            boolean blocked = tooClose(q[0], q[1], avoid, minDist) || inRegion;
+            boolean blocked = tooClose(q[0], q[1], avoid, minDist)
+                    || inRegions(q[0], q[1], regions, rr + dpx(8f));
             if (!blocked) return new PointF(q[0], q[1]);
-            // 兜底：优先不压胶囊，其次离控制点更远
-            float score = (inRegion ? -10000f : 0f) + minDistance(q[0], q[1], avoid);
-            if (score > bestScore) { bestScore = score; bestX = q[0]; bestY = q[1]; }
+            float d = (float) minDistance(q[0], q[1], avoid);
+            if (d > bestDist) { bestDist = d; bestX = q[0]; bestY = q[1]; }
         }
         return new PointF(clamp(bestX, m, w - m), clamp(bestY, m, h - m));
     }
@@ -556,7 +510,6 @@ public class AnnoView extends View {
                             RectF br = selected.bounds(r.width(), r.height());
                             distStart = Math.max(8f, (float) Math.hypot(x - r.left - br.centerX(),
                                     y - r.top - br.centerY()));
-                            if (hi == 0) takeSnap(selected, r);
                         } else if (selected.type == Anno.DIM && handleIdx == 2) {
                             scaleStart = selected.scale;
                             RectF lr = selected.labelRect(r.width(), r.height());
@@ -700,7 +653,6 @@ public class AnnoView extends View {
             case MotionEvent.ACTION_CANCEL: {
                 lifted = false;
                 resetLift();
-                clearSnap();
                 if (handleIdx >= 0) { handleIdx = -1; invalidate(); return true; }
                 if (moving && selected != null) {
                     if (!movedFar) {

@@ -300,6 +300,10 @@ public class Anno {
         return hi < lo ? (lo + hi) / 2f : Math.max(lo, Math.min(hi, v));
     }
 
+    private static float clamp01(float v) {
+        return Math.max(0f, Math.min(1f, v));
+    }
+
     /** 唯一的大小控制点：放在标注外侧（远离标注），按住拉动即改大小 */
     /** 控制点/红叉离标注的距离（像素），随图片尺寸走 */
     public static float handleGap(float w, float h) {
@@ -343,18 +347,34 @@ public class Anno {
         return new PointF(hx, hy);
     }
 
-    /** 拖起点（箭头/尺寸线的另一端） */
-    public void setStartTo(float nx, float ny) {
+    /** 拖起点（箭头/尺寸线的另一端）；最小长度 minPx（像素），固定在终点侧 */
+    public void setStartTo(float nx, float ny, float w, float h, float minPx) {
         if (type != ARROW && type != DIM) return;
-        x1 = Math.max(0f, Math.min(1f, nx));
-        y1 = Math.max(0f, Math.min(1f, ny));
+        float nx0 = clamp01(nx), ny0 = clamp01(ny);
+        float dx = (nx0 - x2) * w, dy = (ny0 - y2) * h;
+        float len = (float) Math.hypot(dx, dy);
+        if (len < minPx) {
+            if (len > 0.0001f) {
+                float ux = dx / len, uy = dy / len;
+                nx0 = x2 + ux * minPx / w;
+                ny0 = y2 + uy * minPx / h;
+            } else {
+                nx0 = x2 - minPx / w;
+            }
+        }
+        x1 = clamp01(nx0);
+        y1 = clamp01(ny0);
     }
 
-    /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动 */
-    public void setSizeTo(float nx, float ny) {
+    /** 拖大小：把“终点/右下角”挪到新位置（归一化），另一头/对角保持不动；最小宽高 minPx（像素） */
+    public void setSizeTo(float nx, float ny, float w, float h, float minPx) {
         if (type == TEXT || type == PEN) return;
-        x2 = Math.max(0f, Math.min(1f, nx));
-        y2 = Math.max(0f, Math.min(1f, ny));
+        float nx0 = clamp01(nx), ny0 = clamp01(ny);
+        float minW = minPx / w, minH = minPx / h;
+        if (Math.abs(nx0 - x1) < minW) nx0 = x1 + (nx0 >= x1 ? minW : -minW);
+        if (Math.abs(ny0 - y1) < minH) ny0 = y1 + (ny0 >= y1 ? minH : -minH);
+        x2 = clamp01(nx0);
+        y2 = clamp01(ny0);
     }
 
     public void setHandle(int idx, float px, float py, float w, float h) {

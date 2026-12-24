@@ -58,6 +58,7 @@ public class AnnoView extends View {
     private boolean pinching, swallow;
     private boolean lifted;          // 本次拖动是否已经抬升（手指不挡视线）
     private static final float LIFT_DP = 50f;   // 抬升 0.8cm（50dp），屏幕尺寸恒定
+    private static final float MIN_SIZE_DP = 40f;  // 图形标注兜底最小尺寸（屏幕恒定 40dp）
     private float liftT = 0f;        // 抬升动画进度 0→1
     private float appliedLift = 0f;  // 已经施加到几何上的抬升（基准像素）
     private android.animation.ValueAnimator liftAnim;
@@ -218,7 +219,6 @@ public class AnnoView extends View {
         RectF sb = new RectF(scrX(r.left + b.left), scrY(r.top + b.top),
                 scrX(r.left + b.right), scrY(r.top + b.bottom));
 
-        dotPaint.setColor(Theme.ACCENT);
         // 非文字：只有一个「大小」点，落在标注外侧，用细连线指出归属
         if (hs.size() == 1 && selected.type != Anno.TEXT) {
             PointF p = hs.get(0);
@@ -228,15 +228,22 @@ public class AnnoView extends View {
             Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
             lp.setStyle(Paint.Style.STROKE);
             lp.setStrokeWidth(dpx(1.2f));
-            lp.setColor(0x8C38C6F4);
+            lp.setColor(0x8CFF9F43);
             c.drawLine(fx, fy, px, py, lp);
         }
-        for (PointF p : hs) {
-            float px = scrX(r.left + p.x), py = scrY(r.top + p.y);
-            c.drawCircle(px, py, dpx(5.5f), dotPaint);
+        float rad = dpx(5.5f);
+        float minX = scrX(r.left) + rad, maxX = scrX(r.right) - rad;
+        float minY = scrY(r.top) + rad, maxY = scrY(r.bottom) - rad;
+        for (int i = 0; i < hs.size(); i++) {
+            PointF p = hs.get(i);
+            float px = Math.max(minX, Math.min(maxX, scrX(r.left + p.x)));
+            float py = Math.max(minY, Math.min(maxY, scrY(r.top + p.y)));
+            boolean sizeHandle = selected.type == Anno.TEXT ? i == 0
+                    : !(selected.type == Anno.ARROW || selected.type == Anno.DIM);
+            dotPaint.setColor(sizeHandle ? Theme.WARN : Theme.ACCENT);
+            c.drawCircle(px, py, rad, dotPaint);
             dotPaint.setColor(Theme.BG);
             c.drawCircle(px, py, dpx(2.6f), dotPaint);
-            dotPaint.setColor(Theme.ACCENT);
         }
 
         // ✕ 角标：包围框上边中间，太靠顶或超出图片时一律收回图片内
@@ -513,17 +520,19 @@ public class AnnoView extends View {
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
                         RectF br = selected.bounds(rr.width(), rr.height());
                         float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());
-                        selected.scale = Math.max(0.4f, Math.min(4.5f, scaleStart * d / distStart));
+                        selected.scale = Math.max(0.1f, Math.min(4.5f, scaleStart * d / distStart));
                     } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, ty - rr.top, rr.width(), rr.height());
                     } else if ((selected.type == Anno.ARROW || selected.type == Anno.DIM)
                             && handleIdx == 0) {
                         selected.setStartTo(handleX1 + (x - downRawX) / rr.width(),
-                                handleY1 + (ty - downRawY) / rr.height());
+                                handleY1 + (ty - downRawY) / rr.height(),
+                                rr.width(), rr.height(), dpx(MIN_SIZE_DP));
                     } else {
                         // 单个大小点：按位移改终点，起点/对角保持不动
                         selected.setSizeTo(handleX2 + (x - downRawX) / rr.width(),
-                                handleY2 + (ty - downRawY) / rr.height());
+                                handleY2 + (ty - downRawY) / rr.height(),
+                                rr.width(), rr.height(), dpx(MIN_SIZE_DP));
                     }
                     clampAnno(selected, rr);
                     invalidate();

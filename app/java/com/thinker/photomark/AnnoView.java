@@ -301,6 +301,11 @@ public class AnnoView extends View {
         float gap = Anno.handleGap(w, h);   // 与大小点同一档距离
         float minDist = rr + dpx(5.5f) + dpx(8f);   // ✕ 与大小点保持 8dp 间隙
         List<PointF> avoid = allHandlePoints(w, h);
+        List<RectF> regions = new ArrayList<>();
+        if (selected != null && selected.type == Anno.DIM) {
+            // 尺寸线文字胶囊整块也要避开，不能只避开胶囊上的大小点
+            regions.add(selected.labelRect(w, h));
+        }
         List<float[]> cands = new ArrayList<>();
         if (selected != null && selected.type != Anno.ARROW && selected.type != Anno.DIM) {
             // 矩形/圆形/文字：优先斜角外侧
@@ -320,11 +325,20 @@ public class AnnoView extends View {
         float bestDist = -1f;
         for (float[] q : cands) {
             if (q[0] - rr < 0 || q[0] + rr > w || q[1] - rr < 0 || q[1] + rr > h) continue;
-            if (!tooClose(q[0], q[1], avoid, minDist)) return new PointF(q[0], q[1]);
+            boolean blocked = tooClose(q[0], q[1], avoid, minDist)
+                    || inRegions(q[0], q[1], regions, rr + dpx(8f));
+            if (!blocked) return new PointF(q[0], q[1]);
             float d = (float) minDistance(q[0], q[1], avoid);
             if (d > bestDist) { bestDist = d; bestX = q[0]; bestY = q[1]; }
         }
         return new PointF(clamp(bestX, m, w - m), clamp(bestY, m, h - m));
+    }
+
+    private boolean inRegions(float qx, float qy, List<RectF> regions, float pad) {
+        for (RectF r : regions) {
+            if (qx >= r.left - pad && qx <= r.right + pad && qy >= r.top - pad && qy <= r.bottom + pad) return true;
+        }
+        return false;
     }
 
     private float minDistance(float qx, float qy, List<PointF> avoid) {
@@ -597,7 +611,7 @@ public class AnnoView extends View {
                                 rr.width(), rr.height(), SIZE_EPS);
                     }
                     clampAnno(selected, rr);
-                    invalidate();
+                    requestRefresh();
                     return true;
                 }
                 if (moving && selected != null) {

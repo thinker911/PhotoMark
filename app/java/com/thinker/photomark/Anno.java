@@ -34,6 +34,13 @@ public class Anno {
     public int textColor = 0;   // 文字
     public int bgColor = 0;     // 框底色，0 表示未设置
 
+    // 文字排版缓存：内容/字号/画布尺寸不变时复用测量结果，避免每帧 new Paint + measureText
+    private String cachedBody;
+    private String[] cachedLines;
+    private float cacheSize, cacheW, cacheH, cacheMaxW;
+    private Paint measurePaint;
+    private Paint boxPaint, fillPaint, textPaint;
+
     /** 文字框字号（像素），随图片短边缩放 */
     public static float textSize(float w, float h) {
         return Math.max(11f, Math.min(w, h) * 0.045f);
@@ -42,20 +49,34 @@ public class Anno {
     /** 实际字号：基础字号 × 本标注的缩放倍数 */
     public float sizeOf(float w, float h) { return textSize(w, h) * scale; }
 
+    private String[] textLines() {
+        String body = text == null || text.isEmpty() ? "文字" : text;
+        if (!body.equals(cachedBody)) { cachedBody = body; cachedLines = body.split("\n"); }
+        return cachedLines;
+    }
+
     /** 文字框矩形（像素），由文字内容自适应 */
     public RectF textRect(float w, float h) {
+        String[] lines = textLines();
         float size = sizeOf(w, h);
-        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setTextSize(size);
-        String body = text == null || text.isEmpty() ? "文字" : text;
-        String[] lines = body.split("\n");
-        float maxW = 0;
-        for (String ln : lines) maxW = Math.max(maxW, t.measureText(ln));
+        boolean measured = cacheRectValid(size, w, h);
+        if (!measured) {
+            if (measurePaint == null) measurePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            measurePaint.setTextSize(size);
+            float maxW = 0;
+            for (String ln : lines) maxW = Math.max(maxW, measurePaint.measureText(ln));
+            cacheMaxW = maxW;
+            cacheSize = size; cacheW = w; cacheH = h;
+        }
         float pad = size * 1.24f;     // 上下左右留白（比早期版本加一倍）
-        float bw = maxW + pad * 2;
+        float bw = cacheMaxW + pad * 2;
         float bh = lines.length * size * 1.32f + pad * 1.15f;
         float cx = x1 * w, cy = y1 * h;
         return new RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2);
+    }
+
+    private boolean cacheRectValid(float size, float w, float h) {
+        return cacheSize == size && cacheW == w && cacheH == h && cachedBody != null;
     }
 
     public int line() { return lineColor != 0 ? lineColor : color; }
@@ -525,7 +546,8 @@ public class Anno {
     /** 尺寸线数值底框（像素）：随文字长度自适应，居中显示 */
     public RectF labelRect(float w, float h) {
         float size = dimSize(w, h);
-        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        if (measurePaint == null) measurePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint t = measurePaint;
         t.setTextSize(size);
         String txt = labelText();
         float tw = t.measureText(txt);
@@ -612,12 +634,15 @@ public class Anno {
         float size = sizeOf(w, h);
         float rad = Math.max(7f, size * 0.62f);
 
-        Paint s = new Paint(Paint.ANTI_ALIAS_FLAG);
-        s.setStyle(Paint.Style.STROKE);
-        s.setColor(line());
-        s.setStrokeWidth(Math.max(2f, stroke * Math.min(w, h)));
-        s.setStrokeCap(Paint.Cap.ROUND);
-        s.setStrokeJoin(Paint.Join.ROUND);
+        if (boxPaint == null) {
+            boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            boxPaint.setStrokeCap(Paint.Cap.ROUND);
+            boxPaint.setStrokeJoin(Paint.Join.ROUND);
+        }
+        boxPaint.setStyle(Paint.Style.STROKE);
+        boxPaint.setColor(line());
+        boxPaint.setStrokeWidth(Math.max(2f, stroke * Math.min(w, h)));
+        Paint s = boxPaint;
 
         if (box && tipX >= 0) {
             PointF st = shaftStart(w, h);
@@ -625,10 +650,10 @@ public class Anno {
         }
 
         if (box) {
-            Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
-            f.setStyle(Paint.Style.FILL);
-            f.setColor(bg());
-            roundRectArc(c, r, rad, f);
+            if (fillPaint == null) fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(bg());
+            roundRectArc(c, r, rad, fillPaint);
             roundRectArc(c, r, rad, s);
         } else {
             // 无框文字：可单独加底色 / 边框，都贴着文字本身
@@ -636,26 +661,27 @@ public class Anno {
                     r.right - size * 0.52f, r.bottom - size * 0.16f);
             float brRad = Math.max(4f, size * 0.34f);
             if (hasBg()) {
-                Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
-                f.setStyle(Paint.Style.FILL);
-                f.setColor(bg());
-                roundRectArc(c, br, brRad, f);
+                if (fillPaint == null) fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                fillPaint.setStyle(Paint.Style.FILL);
+                fillPaint.setColor(bg());
+                roundRectArc(c, br, brRad, fillPaint);
             }
             if (hasLine()) roundRectArc(c, br, brRad, s);
         }
 
-        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setColor(textCol());
-        t.setTextAlign(Paint.Align.CENTER);
-        t.setTextSize(size);
-        String body = text == null || text.isEmpty() ? "文字" : text;
-        String[] lines = body.split("\n");
-        Paint.FontMetrics fm = t.getFontMetrics();
+        if (textPaint == null) {
+            textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            textPaint.setTextAlign(Paint.Align.CENTER);
+        }
+        textPaint.setColor(textCol());
+        textPaint.setTextSize(size);
+        String[] lines = textLines();
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
         float lh = size * 1.32f;
         float total = lines.length * lh;
         float baseY = r.centerY() - total / 2f + lh / 2f - (fm.ascent + fm.descent) / 2f;
         for (int i = 0; i < lines.length; i++) {
-            c.drawText(lines[i], r.centerX(), baseY + i * lh, t);
+            c.drawText(lines[i], r.centerX(), baseY + i * lh, textPaint);
         }
     }
 

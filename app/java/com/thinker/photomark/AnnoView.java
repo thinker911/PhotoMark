@@ -636,17 +636,19 @@ public class AnnoView extends View {
                     }
                     float ty = y - (movePoint ? liftPx() : 0f);
                     if (selected.type == Anno.TEXT && handleIdx == 0) {
-                        // 与尺寸线一致：控制点跟手指走，倍数只看竖直方向（往上变大、往下变小）
+                        // 控制点跟手指走；倍数按径向距离：远离中心放大、靠近中心缩小
                         scaleDragDx = x - downRawX;
                         scaleDragDy = ty - downRawY;
-                        float k = (distStart - scaleDragDy) / distStart;
-                        selected.scale = Math.max(0.1f, Math.min(4.5f, scaleStart * k));
+                        RectF br = selected.bounds(rr.width(), rr.height());
+                        float d = (float) Math.hypot(x - rr.left - br.centerX(), ty - rr.top - br.centerY());
+                        selected.scale = Math.max(0.1f, Math.min(4.5f, scaleStart * d / distStart));
                     } else if (selected.type == Anno.DIM && handleIdx == 2) {
-                        // 控制点跟着手指走；倍数只看竖直方向（往上变大、往下变小），单调不回头
+                        // 控制点跟手指走；倍数按径向距离：远离胶囊中心放大、靠近缩小
                         scaleDragDx = x - downRawX;
                         scaleDragDy = ty - downRawY;
-                        float k = (distStart - scaleDragDy) / distStart;
-                        selected.scale = Math.max(0.1f, Math.min(3.0f, scaleStart * k));
+                        RectF lr = selected.labelRect(rr.width(), rr.height());
+                        float d = (float) Math.hypot(x - rr.left - lr.centerX(), ty - rr.top - lr.centerY());
+                        selected.scale = Math.max(0.1f, Math.min(3.0f, scaleStart * d / distStart));
                     } else if (selected.type == Anno.PEN || selected.type == Anno.TEXT) {
                         selected.setHandle(handleIdx, x - rr.left, ty - rr.top, rr.width(), rr.height());
                     } else if ((selected.type == Anno.ARROW || selected.type == Anno.DIM)

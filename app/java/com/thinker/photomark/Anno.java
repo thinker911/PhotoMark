@@ -51,7 +51,11 @@ public class Anno {
 
     private String[] textLines() {
         String body = text == null || text.isEmpty() ? "文字" : text;
-        if (!body.equals(cachedBody)) { cachedBody = body; cachedLines = body.split("\n"); }
+        if (!body.equals(cachedBody)) {
+            cachedBody = body;
+            cachedLines = body.split("\n");
+            cacheSize = Float.NaN;   // 文字内容变了：旧的测宽结果作废，下次重测，背景框才会跟着变
+        }
         return cachedLines;
     }
 

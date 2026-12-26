@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
     /** 首页「拍照标注」副标题跟着「调用系统相机」开关走 */
     private void syncShotCard() {
         if (shotSub == null) return;
-        boolean sys = getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", true);
+        boolean sys = getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", false);
         shotSub.setText(sys ? "系统相机拍摄，返回后自动进入编辑" : "App 内置相机拍摄");
     }
 
@@ -194,11 +194,11 @@ public class MainActivity extends Activity {
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setPadding(pad, dp(6), pad, dp(10));
-        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "系统相机拍摄，返回后自动进入编辑", this::takePhoto),
+        cards.addView(actionCard(Icons.GALLERY, "图片标注", "从相册导入", this::pickPhoto),
                 new LinearLayout.LayoutParams(0, dp(88), 1));
         View sp = new View(this);
         cards.addView(sp, new LinearLayout.LayoutParams(dp(12), 1));
-        cards.addView(actionCard(Icons.GALLERY, "图片标注", "从相册导入", this::pickPhoto),
+        cards.addView(actionCard(Icons.CAMERA, "拍照标注", "系统相机拍摄，返回后自动进入编辑", this::takePhoto),
                 new LinearLayout.LayoutParams(0, dp(88), 1));
         root.addView(cards);
 
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
     private void takePhoto() {
         deleteOriginalWanted = true;
         // 设置里关掉「调用系统相机」时直接进内置相机
-        if (!getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", true)) {
+        if (!getSharedPreferences("pm", MODE_PRIVATE).getBoolean("sys_cam", false)) {
             startActivityForResult(new Intent(this, CameraActivity.class), REQ_CAMERA);
             return;
         }

@@ -155,7 +155,7 @@ public class SettingsActivity extends Activity {
         // ── 调用系统相机（只保留开关行，不要标题）
         LinearLayout c0 = PmUi.card(this);
         LinearLayout camRow = PmUi.row(this, "调用系统相机", "", false);
-        camRow.addView(PmUi.toggle(this, sp.getBoolean("sys_cam", true),
+        camRow.addView(PmUi.toggle(this, sp.getBoolean("sys_cam", false),
                 on -> sp.edit().putBoolean("sys_cam", on).apply()));
         c0.addView(camRow);
 

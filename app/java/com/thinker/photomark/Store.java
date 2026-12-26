@@ -228,8 +228,8 @@ public class Store {
         g.id = "g" + System.currentTimeMillis();
         g.name = name;
         List<Group> all = groups();
-        g.order = all.size();
-        all.add(g);
+        // 新建分组默认排在最上面：插到列表首位，saveGroups 会按位置重排 order
+        all.add(0, g);
         saveGroups(all);
         return g;
     }

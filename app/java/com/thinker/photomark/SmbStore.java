@@ -29,6 +29,9 @@ import jcifs.smb.SmbFileOutputStream;
 /** SMB/CIFS 备份目标：列目录、上传、下载、写探测 */
 public class SmbStore {
 
+    /** SMB 请求/事务/socket 缓冲与上传写块统一大小（字节） */
+    private static final int IO_SIZE = 1024 * 1024;
+
     public static String lastError = "";
     /** 默认备份目录，UI 上灰字显示，用户不改就用它 */
     public static final String DEFAULT_DIR = "PhotoMark";
@@ -90,12 +93,16 @@ public class SmbStore {
 
     private static CIFSContext ctx(String user, String pass) throws Exception {
         Properties p = new Properties();
-        p.setProperty("jcifs.smb.client.minVersion", "SMB1");
+        // 现代 NAS 均支持 SMB2/3；不再保留 SMB1 下限，避免服务器/协商异常时降级到小窗口旧方言
+        p.setProperty("jcifs.smb.client.minVersion", "SMB202");
         p.setProperty("jcifs.smb.client.maxVersion", "SMB311");
         p.setProperty("jcifs.smb.client.responseTimeout", "20000");
         p.setProperty("jcifs.smb.client.soTimeout", "25000");
-        p.setProperty("jcifs.smb.client.maxRequestSize", "1048576");
-        p.setProperty("jcifs.smb.client.transactionBufSize", "1048576");
+        // 大文件备份：请求/事务缓冲与 socket 收发缓冲统一到 1MB，匹配上传写块，减少单流等待
+        p.setProperty("jcifs.smb.client.maxRequestSize", String.valueOf(IO_SIZE));
+        p.setProperty("jcifs.smb.client.transactionBufSize", String.valueOf(IO_SIZE));
+        p.setProperty("jcifs.smb.client.snd_buf_size", String.valueOf(IO_SIZE));
+        p.setProperty("jcifs.smb.client.rcv_buf_size", String.valueOf(IO_SIZE));
         p.setProperty("jcifs.netbios.cachePolicy", "60");
         BaseContext base = new BaseContext(new PropertyConfiguration(p));
         String u = user == null ? "" : user.trim();
@@ -232,7 +239,7 @@ public class SmbStore {
         SmbFile target = new SmbFile(dir, remoteName);
         try (SmbFileOutputStream os = new SmbFileOutputStream(target);
              FileInputStream in = new FileInputStream(file)) {
-            byte[] buf = new byte[1024 * 1024];
+            byte[] buf = new byte[IO_SIZE];
             long total = file.length(), done = 0;
             int r;
             while ((r = in.read(buf)) > 0) {

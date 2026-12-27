@@ -161,13 +161,33 @@ public class WebDav {
     }
 
     private static okhttp3.OkHttpClient http() {
-        return new okhttp3.OkHttpClient.Builder()
+        okhttp3.OkHttpClient.Builder b = new okhttp3.OkHttpClient.Builder()
                 .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
                 .writeTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
                 .followRedirects(false)
-                .followSslRedirects(false)
-                .build();
+                .followSslRedirects(false);
+        // 备份目标多为局域网 NAS，普遍使用自签名证书：仅对 WebDAV 这一独立客户端
+        // 放宽服务端证书与主机名校验，不影响 App 其它网络请求。
+        try {
+            javax.net.ssl.X509TrustManager trustAll = new javax.net.ssl.X509TrustManager() {
+                @Override
+                public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType) { }
+                @Override
+                public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType) { }
+                @Override
+                public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                    return new java.security.cert.X509Certificate[0];
+                }
+            };
+            javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sc.init(null, new javax.net.ssl.TrustManager[]{trustAll}, new java.security.SecureRandom());
+            b.sslSocketFactory(sc.getSocketFactory(), trustAll);
+            b.hostnameVerifier((hostname, session) -> true);
+        } catch (Exception ignored) {
+            // 初始化失败时退回系统默认校验，不影响 HTTP 明文连接
+        }
+        return b.build();
     }
 
     private static okhttp3.Request req(String method, String url, String auth, byte[] body,

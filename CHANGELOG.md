@@ -1,3 +1,8 @@
+## v1.2.2
+
+- 修复 WebDAV 连接局域网 NAS 时的两类失败：放行明文 HTTP（`CLEARTEXT communication ... not permitted`），并兼容 NAS 自签名 HTTPS 证书（`Trust anchor ... not found`）；证书放宽仅作用于 App 的 WebDAV 备份连接
+- 网络安全配置同时信任系统证书与用户手动安装的 CA，便于把 NAS 证书导入为用户凭据
+
 ## v1.2.1
 
 - SMB 备份上传提速（传输调优）：最低协议由 SMB1 提升到 SMB2/3，显式调大 socket 收发缓冲，请求/事务缓冲与上传写块统一为 1MB，减少高带宽链路下的单流等待

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      备份目标通常是用户自建的局域网 NAS：
+      1) 允许明文 HTTP（部分 NAS 的 WebDAV 只开放 http 端口）；
+      2) 同时信任系统证书与用户手动安装的 CA（方便把 NAS 自签证书导入为用户凭据）。
+      仅影响 App 自身网络策略；WebDAV 另有仅作用于备份连接的证书兼容处理。
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
